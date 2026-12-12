@@ -60,6 +60,13 @@
           "to": "archplan.core",
           "label": "archplan.core.safeio.walk()",
           "depth": 2
+        },
+        {
+          "id": "archplan.schema>archplan.core:write_model#7",
+          "from": "archplan.schema",
+          "to": "archplan.core",
+          "label": "archplan.core.project.write_model()",
+          "depth": 2
         }
       ]
     },

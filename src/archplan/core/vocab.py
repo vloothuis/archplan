@@ -35,7 +35,7 @@ from pathlib import Path
 
 from .architecture import source_files
 from .hotspots import Mapper
-from .project import Project, append_ignore, etag, read_json, write_json
+from .project import Project, append_ignore, etag, read_json, write_json, write_model
 from .safeio import inside, model_base, read_file
 
 CACHE = "vocab-cache.json"
@@ -856,7 +856,7 @@ def enrich(p: Project) -> bool:
     if not model or model.get("vocabulary"):
         return False
     model["vocabulary"] = vocabulary(p, model)
-    write_json(p.model_path, model)
+    write_model(p.model_path, model)
     return True
 
 

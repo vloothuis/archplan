@@ -248,7 +248,7 @@ def read_live(p) -> dict | None:
 def enrich(p, live: dict | None = None, force: bool = False) -> dict | None:
     """Add the schema section to the project's as-is model. Returns it, or
     None when the model has one from the exporter or there is no source."""
-    from ..core.project import read_json, write_json
+    from ..core.project import read_json, write_json, write_model
     model = read_json(p.model_path)
     if not model:
         return None
@@ -267,7 +267,7 @@ def enrich(p, live: dict | None = None, force: bool = False) -> dict | None:
     caps = src.get("capabilities")
     if isinstance(caps, list) and "schema" not in caps:
         caps.append("schema")
-    write_json(p.model_path, model)
+    write_model(p.model_path, model)
     return sch
 
 

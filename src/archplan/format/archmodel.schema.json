@@ -237,6 +237,59 @@
         }
       }
     },
+    "signatures": {
+      "type": "array",
+      "description": "Functions and methods with their parameters.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "component": { "type": "string" },
+          "file": { "type": "string" },
+          "line": { "type": "integer" },
+          "name": { "type": "string" },
+          "params": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "name": { "type": "string" }, "type": { "type": ["string", "null"] } }
+            }
+          },
+          "returns": { "type": ["string", "null"] },
+          "public": { "type": "boolean" }
+        }
+      }
+    },
+    "literals": {
+      "type": "array",
+      "description": "String values that act like enum members.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "value": { "type": "string" },
+          "component": { "type": "string" },
+          "file": { "type": "string" },
+          "line": { "type": "integer" },
+          "context": { "type": "string" },
+          "field": { "type": "string" },
+          "target": { "type": "string" }
+        }
+      }
+    },
+    "enums": {
+      "type": "array",
+      "description": "Declared value sets.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "component": { "type": "string" },
+          "file": { "type": "string" },
+          "line": { "type": "integer" },
+          "values": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
     "routes": {
       "type": "array",
       "description": "HTTP routes and the functions that serve them.",

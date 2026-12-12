@@ -36,6 +36,25 @@ JSON Schema: [`archmodel.schema.json`](archmodel.schema.json).
 }
 ```
 
+## Canonical form
+
+archplan writes every model file in one canonical form, so the same model
+gives the same bytes whoever writes it: the editor, the agent, an exporter
+or `archplan model format`. Git diffs then show only real changes.
+
+- Keys follow the order of `properties` in the JSON Schema. Other keys
+  follow in alphabetical order. The keys of maps, such as `components` or
+  `types`, are sorted.
+- Lists keep their order. Only lists where order has no meaning are sorted:
+  `dependencies` (by `from`, then `to`), `source.languages`,
+  `source.capabilities`, and type `implements` and `uses`.
+- A number with a whole value, such as `2.0`, is written as `2`.
+- Two spaces of indentation, UTF-8 without escapes, and a newline at the end.
+
+`archplan model check FILE` fails on a file that is not in canonical form.
+`archplan model format --write FILE` rewrites it. An exporter does not have
+to write the canonical form: `archplan export` rewrites its output.
+
 ## IDs
 
 IDs are opaque strings. They must be unique within their section and stable
