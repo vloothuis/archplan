@@ -377,7 +377,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
   <p>The <i>Outline</i> view lists the components as rows, indented by path. Each dependency runs in a vertical lane to an arrow on its target's line. Dependencies to the same component share a lane; a dot shows where one joins. Click the triangle in front of a row, or pick <i>Levels</i>, to fold rows: their dependencies then go to the folded row. Click a row or a lane to select it; its page offers the same edits as in the Components view.</p>
   <p>The <i>Roles</i> view shows one unit with its files in lanes per role. A dashed box is a role the unit lacks. A red dashed line is a rule break. <i>Compare with</i> shows a second unit below it. Double-click a unit in the Components view to open it here. The <i>Conformance</i> overlay colours each unit by how well it follows the profile.</p>
   <h3>Model text</h3>
-  <p><i>Text</i> in the toolbar, or <kbd>M</kbd>, shows the model file beside the diagram, exactly as it is saved: the as-is model in <i>As-is</i>, the target in <i>To-be</i> and <i>Diff</i>. Select an item in any view and its text is highlighted. Click a line to select the item it belongs to. <i>Copy</i> copies the file; <i>Copy item</i> the highlighted item. In <i>To-be</i> and <i>Diff</i>, <i>Edit item</i> edits the JSON of one item of the target. <i>Apply</i> saves that item only; Undo reverts it. If the item changed meanwhile, nothing is saved and the text shows the new version.</p>
+  <p><i>Text</i> in the toolbar, or <kbd>M</kbd>, shows the model file beside the diagram, exactly as it is saved: the as-is model in <i>As-is</i>, the target in <i>To-be</i> and <i>Diff</i>. Select an item in any view and its text is highlighted. Click a line to select the item it belongs to. <i>Copy</i> copies the file; <i>Copy item</i> the highlighted item. In <i>To-be</i> and <i>Diff</i>, <i>Edit item</i> edits the JSON of one item of the target. <i>Apply</i> saves that item only. Undo reverts it, except for parts of an item the diagram does not show. If the item changed meanwhile, nothing is saved and the text shows the new version.</p>
   <h3>Findings</h3>
   <p>The <i>Findings</i> tab lists what the checks found in the code: rule breaks, cycles, upward dependencies, leaking terms, field clusters, likely synonyms and files that change together. The pill counts new findings. Click a finding to see it in the diagram. <i>Discuss</i> starts a discussion with the evidence attached. <i>Dismiss</i> asks for a reason. <i>Accept as is</i> adds it to the baseline. <span class="mono">archplan check</span> reports only findings outside the baseline. The <i>Ratchet</i> line shows project numbers that may only get better, such as the propagation cost; <span class="mono">archplan check</span> fails when one gets worse.</p>
   <h3 id="keys">Keyboard shortcuts</h3>
@@ -1062,6 +1062,12 @@ function mtSelKey(s, view, curSeq) {
 function mtItemText(text, span) {
   const ls = text.lastIndexOf('\n', span.a - 1) + 1, pad = ' '.repeat(span.a - ls);
   return text.slice(span.va, span.b).split('\n').map((l, j) => j && l.startsWith(pad) ? l.slice(pad.length) : l).join('\n');
+}
+// The HTML of line i: escaped, cut at max characters.
+function mtLineHTML(text, starts, i, cls, max) {
+  let line = text.slice(starts[i], i + 1 < starts.length ? starts[i + 1] - 1 : text.length).replace(/\r$/, ''), cut = '';
+  if (line.length > max) { cut = `<span class="cut"> … ${line.length - max} more characters</span>`; line = line.slice(0, max); }
+  return `<div class="ml${cls}" data-l="${i}"><span class="ln">${i + 1}</span>${esc(line)}${cut}</div>`;
 }
 // ---------- end model text
 const unsent = (server, page) => itemDiff(server, page, 'deps');
@@ -6323,10 +6329,8 @@ function mtRender() {
   const first = Math.max(0, Math.floor((b.scrollTop - off) / MTX.LH) - MTX.PAD), last = Math.min(n, Math.ceil((b.scrollTop + b.clientHeight) / MTX.LH) + MTX.PAD);
   const hl = mtLines(mt.hl), hv = mtLines(mt.hv), out = [];
   for (let i = first; i < last; i++) {
-    let line = mt.text.slice(mt.starts[i], i + 1 < n ? mt.starts[i + 1] - 1 : mt.text.length).replace(/\r$/, ''), cut = '';
-    if (line.length > MTX.MAXLINE) { cut = `<span class="cut"> … ${line.length - MTX.MAXLINE} more characters</span>`; line = line.slice(0, MTX.MAXLINE); }
     const cls = hl && i >= hl[0] && i <= hl[1] ? ' hl' : hv && i >= hv[0] && i <= hv[1] ? ' hv' : '';
-    out.push(`<div class="ml${cls}" data-l="${i}"><span class="ln">${i + 1}</span>${esc(line)}${cut}</div>`);
+    out.push(mtLineHTML(mt.text, mt.starts, i, cls, MTX.MAXLINE));
   }
   $('mtLines').style.transform = `translateY(${first * MTX.LH + off}px)`;
   $('mtLines').innerHTML = out.join('');

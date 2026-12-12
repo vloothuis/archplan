@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from archplan.core import targetops  # noqa: E402
 from archplan.core.modelformat import dumps  # noqa: E402
 
-HOSTILE = ['</script><img src=x onerror=alert(1)>', 'a"b\\c', 'x->y', 'line sep', 'emoji \U0001f600', '{[,]}:', '']
+HOSTILE = ['</script><img src=x onerror=alert(1)>', 'a"b\\c', 'x->y', 'line sep', 'nel\u0085x','emoji \U0001f600', '{[,]}:', '']
 
 MODEL = {
     "format": "archmodel/1",
@@ -66,6 +66,7 @@ class ModelTextTest(unittest.TestCase):
     def run_js(self, text, expr):
         src = (ROOT / "src/archplan/static/index.html").read_text()
         body = src[src.index("// ---------- model text"):src.index("// ---------- end model text")]
+        body = next(x for x in src.splitlines() if x.startswith("const esc = ")) + "\n" + body
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
             f.write(text)
         try:
@@ -157,6 +158,27 @@ class ModelTextTest(unittest.TestCase):
         got = self.run_js(text, "(() => { const t = Date.now(), s = mtScan(text); mtLineStarts(text); return [s.length, Date.now() - t]; })()")
         self.assertGreater(got[0], 24000)
         self.assertLess(got[1], 5000)
+
+    def test_lines_are_escaped(self):
+        text = dumps(hostile_model())
+        html = "".join(self.run_js(text, "mtLineStarts(text).map((_, i, s) => mtLineHTML(text, s, i, '', 2000))"))
+        self.assertNotIn("<img", html)
+        self.assertNotIn("<script", html)
+        self.assertNotIn("</script", html)
+        self.assertIn("&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;", html)
+
+    def test_worst_case_item(self):
+        # One huge item on one line: 6M characters of escaped backslashes and quotes.
+        m = copy.deepcopy(MODEL)
+        m["components"]["big"] = {"name": "big", "doc": '\\"' * 2_000_000}
+        text = dumps(m)
+        got = self.run_js(text, """(() => {
+            const t = Date.now(), s = mtScan(text), st = mtLineStarts(text), big = s.find(x => x.key === 'comp:big');
+            const i = mtLineOf(st, text.indexOf('"doc": "\\\\\\\\', big.va)), h = mtLineHTML(text, st, i, '', 2000);
+            return [big.b - big.va, h.length, Date.now() - t]; })()""")
+        self.assertGreater(got[0], 6_000_000)
+        self.assertLess(got[1], 2000 * 6 + 200)  # the shown line is cut, whatever its length
+        self.assertLess(got[2], 5000)
 
 
 if __name__ == "__main__":
