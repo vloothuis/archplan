@@ -210,6 +210,8 @@ In a message, `@[Label](anchor)` mentions a model item, for example
 | `archplan export-lite [DIR] [--language L]` | the regex-based exporter for Java, Kotlin, C#, Ruby, PHP, Rust, Swift and Scala |
 | `archplan exporters [--json]` | the exporters that match this repository, whether they are installed, and install hints |
 | `archplan export-check FILE [--root DIR]` | check a model file against the exporter contract |
+| `archplan model check FILE... [--root DIR]` | `export-check`, and also fail when a file is not in [canonical form](src/archplan/format/archmodel.md#canonical-form) |
+| `archplan model format [--write] FILE...` | print a model file in canonical form, or write it back |
 
 ## Hotspots
 

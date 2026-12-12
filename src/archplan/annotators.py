@@ -30,7 +30,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from . import markers
-from .core.project import ProjectError, command_hash, read_json, record_trust, write_json
+from .core.project import ProjectError, command_hash, read_json, record_trust, write_model
 from .core.project import trust_state as project_trust_state
 from .core.safeio import read_file
 from .detectors.external import NotRun, run_json, safe_path, text_of
@@ -343,7 +343,7 @@ def enrich(p) -> dict:
     model = read_json(p.model_path, {}) or {}
     res = read(p, model)
     model["declarations"] = res["declarations"]
-    write_json(p.model_path, model)
+    write_model(p.model_path, model)
     return res
 
 

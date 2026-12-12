@@ -788,6 +788,47 @@ def cmd_export_check(a):
     sys.exit(0 if res["ok"] else 1)
 
 
+def cmd_model(a):
+    """check: exit 0 when every file follows the exporter contract and is in
+    canonical form, 1 when not, 2 when one cannot be read. format: print the
+    canonical form, or write it back with --write."""
+    from . import modelcheck
+    from .core.modelformat import dumps, loads
+    from .core.project import MAX_JSON, write_atomic
+    from .core.safeio import read_bytes
+    if a.action == "format" and not a.write and len(a.files) > 1:
+        die("format prints one file; use --write for several", 2)
+    status, results = 0, []
+    for f in a.files:
+        try:
+            raw = read_bytes(f, MAX_JSON)
+            m = loads(raw.decode("utf-8"))
+            text = dumps(m)
+        except (OSError, ValueError) as e:  # UnicodeDecodeError is a ValueError
+            print(f"archplan: cannot read {f}: {e}", file=sys.stderr)
+            status = 2
+            continue
+        if a.action == "format":
+            if not a.write:
+                sys.stdout.write(text)
+            elif text.encode() != raw:
+                write_atomic(Path(f), text)
+                print(f"{f}: formatted", file=sys.stderr)
+            continue
+        res = modelcheck.check(m, Path(a.root) if a.root else None)
+        res["canonical"] = text.encode() == raw
+        if not res["canonical"]:
+            res["ok"] = False
+            res["errors"].append(f"not in canonical form; run `archplan model format --write {f}`")
+        status = max(status, 0 if res["ok"] else 1)
+        results.append({"file": f, **res})
+        if not a.json:
+            print(f"{f}: " + modelcheck.text(res).replace("\n", "\n  "))
+    if a.action == "check" and a.json:
+        print(json.dumps(results, indent=2, ensure_ascii=False))
+    sys.exit(status)
+
+
 def cmd_export_lite(a):
     from .liteexport import LANGS, export
     root = Path(a.root or ".").resolve()
@@ -803,7 +844,8 @@ def cmd_export_lite(a):
 
 
 def write_model(m: dict, output: str | None) -> None:
-    text = json.dumps(m, indent=2, ensure_ascii=False) + "\n"
+    from .core.modelformat import dumps
+    text = dumps(m)
     if output:
         Path(output).parent.mkdir(parents=True, exist_ok=True)
         Path(output).write_text(text)
@@ -819,13 +861,7 @@ def cmd_export_python(a):
         m = export(root, a.package, a.granularity, a.tests)
     except ValueError as e:
         die(str(e))
-    text = json.dumps(m, indent=2, ensure_ascii=False) + "\n"
-    if a.output:
-        Path(a.output).parent.mkdir(parents=True, exist_ok=True)
-        Path(a.output).write_text(text)
-        print(f"{a.output}: " + ", ".join(f"{v} {k}" for k, v in counts(m).items()), file=sys.stderr)
-    else:
-        sys.stdout.write(text)
+    write_model(m, a.output)
 
 
 def cmd_export_ts(a):
@@ -844,8 +880,6 @@ def cmd_export_ts(a):
         die(str(e))
     script = Path(__file__).resolve().parent / "ts" / "archplan_export.mjs"
     args = [node, str(script), "-C", a.C]
-    if a.output and not sequences:
-        args += ["-o", a.output]
     if a.root:
         args += ["--root", a.root]
     if a.depth:
@@ -856,15 +890,14 @@ def cmd_export_ts(a):
     ex = load(Path(a.root or ".").resolve())
     if ex:
         args += ["--exclude-base", str(ex.base)] + [x for pat in ex.patterns for x in ("--exclude", pat)]
-    if not sequences:
-        sys.exit(subprocess.run(args).returncode)
     r = subprocess.run(args, stdout=subprocess.PIPE, text=True, encoding="utf-8")
     if r.returncode:
         sys.exit(r.returncode)
     m = json.loads(r.stdout)
-    m["sequences"] = sequences
-    if "calls" not in m["source"]["capabilities"]:
-        m["source"]["capabilities"].append("calls")
+    if sequences:
+        m["sequences"] = sequences
+        if "calls" not in m["source"]["capabilities"]:
+            m["source"]["capabilities"].append("calls")
     write_model(m, a.output)
 
 
@@ -1033,6 +1066,12 @@ def main(argv=None):
     s.add_argument("file")
     s.add_argument("--root", help="repository root, to also catch paths that leave it through links")
     s.add_argument("--json", action="store_true")
+    s = add("model", cmd_model, "check an archmodel file, or write it in canonical form")
+    s.add_argument("action", choices=["check", "format"])
+    s.add_argument("files", nargs="+", metavar="file")
+    s.add_argument("--write", action="store_true", help="for format: write the canonical form back to the file")
+    s.add_argument("--root", help="for check: repository root, to also catch paths that leave it through links")
+    s.add_argument("--json", action="store_true", help="for check: the results as JSON")
     s = add("export-lite", cmd_export_lite, "export an approximate model for Java, Kotlin, Scala, C#, PHP, Ruby, "
                                             "Rust or Swift (regex-based)")
     s.add_argument("root", nargs="?")

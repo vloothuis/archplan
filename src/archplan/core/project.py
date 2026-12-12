@@ -191,6 +191,21 @@ def write_json(p: Path, obj) -> None:
     write_atomic(p, json.dumps(obj, indent=2, ensure_ascii=False) + "\n")
 
 
+def write_model(p: Path, m) -> bool:
+    """Write model m to p in canonical form (see modelformat). Returns
+    whether it wrote; a file that already holds these bytes is left alone."""
+    from .modelformat import dumps
+    from .safeio import read_bytes
+    data = dumps(m).encode()
+    try:
+        if read_bytes(p, len(data) + 1) == data:
+            return False
+    except OSError:
+        pass
+    write_atomic(p, data.decode())
+    return True
+
+
 MAX_JSON = 256 << 20
 
 
@@ -298,7 +313,7 @@ class Project:
         base_etag is the as-is model the editor edited against. When it is the
         current model, a copy becomes the base, so the editor can later rebase
         the target onto a newer export."""
-        write_json(self.target_path, target)
+        write_model(self.target_path, target)
         st = self.state()
         rev = int(st.get("target_rev", 0)) + 1
         upd = {"target_rev": rev, "target_by": by}
@@ -425,9 +440,10 @@ class Project:
         from .exclude import filter_model  # for exporters that do not read the exclude list
         from .grouping import apply as apply_grouping  # config.json components and layers
         from .links import link  # calls between processes: span stitching and the route join
-        changed = filter_model(m, self.exclude, self.root) | apply_grouping(m, self.config, self.root)
-        if any(link(m).values()) or changed or isinstance(self.export_setting, list):
-            write_json(self.model_path, m)
+        filter_model(m, self.exclude, self.root)
+        apply_grouping(m, self.config, self.root)
+        link(m)
+        write_model(self.model_path, m)
         return counts(m)
 
     def _export_parts(self, entries: list, timeout: float) -> dict:
