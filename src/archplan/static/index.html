@@ -160,7 +160,17 @@ pre.raw{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
 #stage{flex:1;position:relative;min-width:0;background:var(--panel);display:flex;flex-direction:column}
 #toolbar{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;padding:6px 8px;min-width:0;border-bottom:1px solid var(--line);background:var(--panel);position:relative;z-index:20}
 #canvas{position:relative;flex:1;min-height:0}
-#cy,#seq,#roles{position:absolute;inset:0}#roles{overflow:hidden;cursor:grab}#canvas.panning #roles,#canvas.space #roles{cursor:grabbing}.rempty{padding:60px 30px;color:var(--mute);text-align:center}
+#cy,#seq,#roles,#code,#overview{position:absolute;inset:0}#overview svg{width:100%;height:100%}#overview .ovn{cursor:pointer}#overview .ovn.on rect{stroke:var(--acc);stroke-width:2.5}
+#code{top:40px;overflow:auto;background:var(--panel);font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;border-top:1px solid var(--line)}
+.code-h{position:sticky;top:0;display:flex;gap:8px;align-items:center;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--line);font-family:system-ui,sans-serif;font-size:13px;z-index:2}
+.code-b{padding:4px 0 60px}.cl{display:flex;align-items:baseline;white-space:pre;cursor:pointer;min-width:max-content}.cl:hover{background:var(--soft)}
+.cl.mk{background:var(--quote)}.cl.at{background:var(--sel);box-shadow:inset 3px 0 0 var(--acc)}
+.cn{width:52px;flex:none;text-align:right;color:var(--mute);padding-right:6px;user-select:none}.cc{width:30px;flex:none;color:transparent;font-size:11px;text-align:center;user-select:none}
+.cl:hover .cc{color:var(--mute)}.cc.has{color:var(--agent)}.ct{padding-right:12px}
+.cmk{border:1px solid var(--line);background:var(--panel);color:var(--chip-ink);border-radius:999px;font:11px system-ui,sans-serif;padding:0 7px;margin-left:8px;cursor:pointer}.cmk:hover{border-color:var(--acc);color:var(--acc)}
+#crumbs{position:absolute;left:10px;top:8px;z-index:6;display:flex;gap:6px;align-items:center;background:var(--glass);border:1px solid var(--line);border-radius:8px;padding:3px 10px;font-size:13px;max-width:70%;overflow:hidden;white-space:nowrap}
+#crumbs a{color:var(--acc);cursor:pointer}#crumbs i{color:var(--mute);font-style:normal}#crumbs span{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis}
+#roles{overflow:hidden;cursor:grab}#canvas.panning #roles,#canvas.space #roles{cursor:grabbing}.rempty{padding:60px 30px;color:var(--mute);text-align:center}
 #seq{overflow:hidden;cursor:grab}#cy{cursor:grab}#canvas.panning #cy,#canvas.panning #seq,#canvas.space #cy,#canvas.space #seq{cursor:grabbing}#canvas.space #cy *,#canvas.space #seq *{cursor:grabbing!important}
 #gloss{position:absolute;inset:0;overflow:auto;padding:16px 20px 60px;display:none}
 #gloss table{border-collapse:collapse;width:100%;margin-bottom:6px}
@@ -304,12 +314,13 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
   <h3>The screen</h3>
   <ul>
     <li><b>Left: the plan.</b> The intent at the top says what the change should achieve. Below it come the rules, the tasks and the comment threads. A thread about a task sits under that task. When the project has an architecture profile or findings, tabs above the plan switch to them. On a narrow window the plan sits below the diagram.</li>
-    <li><b>Right: the diagram.</b> The toolbar picks the view (<i>Components</i>, <i>Types</i>, <i>Sequences</i>, <i>Glossary</i>) and the mode (<i>As-is</i>, <i>To-be</i>, <i>Diff</i>). <i>Focus</i> narrows the diagram to a few components. <i>Display</i> holds the settings that hide or filter things, and the overlays that colour the boxes; its number says how many are on.</li>
+    <li><b>Right: the diagram.</b> The toolbar picks the view (<i>Overview</i>, <i>Components</i>, <i>Types</i>, <i>Sequences</i>, <i>Glossary</i>) and the mode (<i>As-is</i>, <i>To-be</i>, <i>Diff</i>). <i>Focus</i> narrows the diagram to a few components. <i>Display</i> holds the settings that hide or filter things, and the overlays that colour the boxes; its number says how many are on.</li>
     <li><b>Item pages.</b> Click a box, a line or a call to open its page on the left. The page shows the details and the edits you can make. Click <i>Plan</i> in the breadcrumb, or press <kbd>Esc</kbd>, to go back.</li>
     <li><b>Header.</b> The pill shows what the agent did last. <i>Search</i> finds any component, type, task or action. <i>⋯</i> copies or downloads the plan, the diagram as D2 and the target model, opens files, exports from the code, resets the target, sets the theme and opens this help.</li>
   </ul>
   <h3>Start here</h3>
   <ol>
+    <li><b>Zoom in.</b> The <i>Overview</i> shows one box per layer or top folder. Double-click a box to see its components. The page of a type, dependency or component links to the code: the <i>Code</i> view shows the file with the lines the model knows about. Click a line to comment on it; the agent sees the lines around it. The breadcrumb at the top left leads back up.</li>
     <li><b>Look around.</b> Pick a view. Type in <i>Focus</i> to zoom in on one part, or double-click a box. <i>Hide leaves</i> (in <i>Display</i>) hides boxes with at most one incoming line and no outgoing ones, and then the boxes that only led to them. What is left are the connections that matter.</li>
     <li><b>Say what you want.</b> Write the intent at the top of the plan.</li>
     <li><b>Edit the to-be model.</b> Click an item and change it on its page: move a type, rename it, forbid a dependency. Drag the blue dot from one box to another to connect them. Select a line and press <kbd>Delete</kbd> to remove it. To add a type or a package, or to read the model as text, use <i>Edit the model</i> at the end of the plan. <i>Diff</i> shows what you changed.</li>
@@ -356,13 +367,14 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
   <section id="stage">
     <div id="toolbar">
       <div class="seg" id="views">
+        <button data-view="overview" title="One box per layer or top folder">Overview</button>
         <button data-view="components">Components</button>
         <button data-view="roles" id="rolesBtn" hidden title="The files of one unit, in lanes per role">Roles</button>
         <button data-view="types">Types</button>
         <button data-view="seq">Sequences</button>
         <button data-view="glossary">Glossary</button>
       </div>
-      <select id="viewSel" title="View"><option value="components">Components</option><option value="roles">Roles</option><option value="types">Types</option><option value="seq">Sequences</option><option value="glossary">Glossary</option></select>
+      <select id="viewSel" title="View"><option value="overview">Overview</option><option value="code" hidden>Code</option><option value="components">Components</option><option value="roles">Roles</option><option value="types">Types</option><option value="seq">Sequences</option><option value="glossary">Glossary</option></select>
       <div class="seg" id="modes">
         <button data-mode="asis">As-is</button>
         <button data-mode="tobe">To-be</button>
@@ -388,6 +400,9 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
       <div id="cy"></div>
       <div id="seq"></div>
       <div id="roles"></div>
+      <div id="code" style="display:none"></div>
+      <div id="overview" style="display:none"></div>
+      <div id="crumbs" hidden></div>
       <div id="gloss"></div>
       <div id="legend"></div>
       <div id="ovLegend" hidden></div>
@@ -1066,7 +1081,8 @@ function anchorLabel(k) {
   if (kind === 'tedge') { const [ek, rest] = [x, r.slice(1).join(':')]; const [f, t] = rest.split('->'); return `${ek} ${qname(toBe.types[f] ? toBe : asIs, f)} → ${qname(toBe.types[t] ? toBe : asIs, t)}`; }
   if (kind === 'type') return qname(toBe.types[x] ? toBe : asIs, x);
   if (kind === 'comp') return 'component ' + cname(toBe, x);
-  if (kind === 'file') return 'file ' + r.join(':');
+  if (kind === 'ovg') return 'group ' + (ovGroups().G.get(r.join(':'))?.name || r.join(':'));
+  if (kind === 'file') { const a = parseFileAnchor(r.join(':')); return (a.line ? 'line ' + a.line + ' of ' : 'file ') + a.file; }
   if (kind === 'finding') { const f = findById(r.join(':')); return f ? 'finding: ' + (f.title || f.id) : 'finding ' + r.join(':'); }
   if (kind === 'concept') return 'concept ' + conceptName(toBe, x);
   if (kind === 'leak') return `leak: ${cname(toBe, x)} uses ${conceptName(toBe, y)} terms`;
@@ -2277,6 +2293,8 @@ $('emptyMsg').addEventListener('click', e => {
 });
 function applySel() {
   if (view === 'roles') return renderRoles();
+  if (view === 'code') return renderCode();
+  if (view === 'overview') return renderOverview();
   cy.elements().removeClass('sel msel');
   const mp = {type: 't:', comp: 'c:', tedge: 'e:', cedge: 'ce:', concept: 'k:'};
   for (const a of multi) { const [k, ...r] = a.split(':'), id = r.join(':'); if (mp[k]) { cy.getElementById(mp[k] + id).addClass('msel'); if (k === 'cedge') cy.getElementById('r:' + id).addClass('msel'); } }
@@ -2680,6 +2698,7 @@ function inspector() {
   if (!sel) return '';
   if (sel.kind === 'pair') return pairPage();
   if (sel.kind === 'file') return filePage();
+  if (sel.kind === 'ovg') return ovPage();
   if (sel.kind === 'type') {
     const t = m.types[sel.id];
     if (!t) return `<div class="ins-h"><b>${esc(qname(asIs, sel.id))}</b> ${badge('removed')}</div><p class="mute">Removed in the target model.</p>`;
@@ -2687,7 +2706,7 @@ function inspector() {
     const suggested = t.name.replace(/^(Postgres|SMTP|Mysql|Redis|HTTP|Http)/, '') || t.name + 'API';
     const blast = [...refsTo(asIs, sel.id).map(k => qname(asIs, k)), ...callers(asIs, sel.id)];
     return `${roMsg}<div class="ins-h"><span class="kind">${t.kind}</span><b>${esc(qname(m, sel.id))}</b>${mode === 'diff' ? badge(D.type[sel.id]) : ''}</div>
-      <div class="anchor mono">📍 ${esc(t.file || 'new in target')}</div>
+      <div class="anchor mono">${t.file ? codeLink(t.file) : '📍 new in target'}</div>
       <h4>Fields</h4><ul class="members">${t.fields.map((f, i) => `<li${fhiFields(sel.id)?.has(f.name) ? ' class="fhl" title="Marked by the finding in focus"' : ''}><code>${esc(fieldStr(m, t, f))}</code>${ro ? '' : `<button class="x" title="Remove" data-act="field.del" data-i="${i}">×</button>`}</li>`).join('') || '<li class="mute">none</li>'}</ul>
       ${ro ? '' : `<div class="row"><input id="i-field" placeholder="PaymentTx string   or   cache *Cache"><button class="btn" data-act="field.add">Add field</button></div>`}
       <h4>Methods</h4><ul class="members">${t.methods.map((x, i) => `<li><code>${esc(x.name + x.sig)}</code>${ro ? '' : `<button class="x" title="Remove" data-act="method.del" data-i="${i}">×</button>`}</li>`).join('') || '<li class="mute">none</li>'}</ul>
@@ -2713,7 +2732,7 @@ function inspector() {
     return `${roMsg}<div class="ins-h"><span class="kind">package</span><b>${esc(c.name)}</b>${mode === 'diff' ? badge(D.comp[sel.id]) : ''}</div><div class="anchor mono">📍 ${esc(c.path)}</div>
       ${compMetrics(m, sel.id, out, inn)}
       <div class="row"><button class="btn" data-act="comp.focus">Focus</button><button class="btn" data-act="comp.types">Show types</button>${cycleOf(mode === 'asis' ? asIs : toBe, sel.id).length ? `<button class="btn" data-act="comp.cycle" title="Select the components and dependencies of the import cycle">Select cycle (${cycleOf(mode === 'asis' ? asIs : toBe, sel.id).length})</button>` : ''}</div>
-      ${unitBox(sel.id)}
+      ${unitBox(sel.id)}${compFiles(sel.id)}
       <h4>Types</h4>${(() => { const ts = Object.entries(m.types).filter(([, t]) => t.comp === sel.id); return `<ul class="members">${ts.slice(0, 40).map(([k, t]) => `<li><span><span class="kind">${t.kind}</span> ${esc(t.name)}</span></li>`).join('') || '<li class="mute">none</li>'}${ts.length > 40 ? `<li class="mute">… ${ts.length - 40} more</li>` : ''}</ul>`; })()}
       <h4>Depends on</h4><p>${out.map(e => esc(cname(m, e.to)) + ` <span class="mute">(${edgeCount(e)})</span>`).join(', ') || '<span class="mute">nothing</span>'}</p>
       <h4>Used by</h4><p>${inn.map(e => esc(cname(m, e.from)) + ` <span class="mute">(${edgeCount(e)})</span>`).join(', ') || '<span class="mute">nothing</span>'}</p>
@@ -2761,7 +2780,7 @@ function inspector() {
     const e = compEdges(m).get(sel.id);
     const forbidden = !allowed(toBe, from, to);
     return `${roMsg}<div class="ins-h"><b>${esc(cname(m, from))}</b> → <b>${esc(cname(m, to))}</b> ${forbidden ? '<span class="badge b-removed">forbidden</span>' : ''}</div>
-      <h4>Caused by</h4>${e ? `<ul class="members">${e.via.map(v => `<li class="mono">${esc(qname(m, v.from))} ${v.kind} ${esc(qname(m, v.to))}</li>`).join('')}${(e.evidence || []).map(x => `<li class="mono">📍 ${esc(x)}</li>`).join('')}</ul>${e.weight ? `<p class="mute">${e.weight} importing file${e.weight > 1 ? 's' : ''}.</p>` : ''}` : '<p class="mute">No such dependency in this model.</p>'}
+      <h4>Caused by</h4>${e ? `<ul class="members">${e.via.map(v => `<li class="mono">${esc(qname(m, v.from))} ${v.kind} ${esc(qname(m, v.to))}</li>`).join('')}${(e.evidence || []).map(x => `<li>${codeLink(x)}</li>`).join('')}</ul>${e.weight ? `<p class="mute">${e.weight} importing file${e.weight > 1 ? 's' : ''}.</p>` : ''}` : '<p class="mute">No such dependency in this model.</p>'}
       ${ro ? '' : forbidden ? `<div class="row"><button class="btn" data-act="cedge.allow">Allow again</button></div>` : `<div class="row"><button class="btn danger" data-act="cedge.forbid">Forbid this dependency</button></div>`}
       <p class="mute">${toBe.policy.enforcer ? `Forbidding edits ${esc(toBe.policy.enforcer.config)} in the plan.` : 'A forbidden dependency becomes an architecture test in the plan.'} It shows in red while the target model still violates it.</p>
       ${noteBox('cedge:' + sel.id)}`;
@@ -3269,7 +3288,10 @@ $('panel').addEventListener('drop', e => { if (drag?.kind !== 'layer') return; e
 
 // A file of a unit, opened from the Roles view.
 function filePage() {
-  const p = sel.id, u = unitById(sel.unit) || unitOfFile(p), f = u?.files.find(x => x.path === p), r = f?.role ? roleOf(f.role) : null;
+  const {file: p, line} = parseFileAnchor(sel.id);
+  if (!ARCH || view === 'code') return `<div class="ins-h"><span class="kind">${line ? 'line' : 'file'}</span><b>${esc(baseName(p))}${line ? ':' + line : ''}</b></div><div class="anchor mono">📍 ${esc(p)}</div>
+    ${codeSection(p, line)}${noteBox(anchorOf(sel))}`;
+  const u = unitById(sel.unit) || unitOfFile(p), f = u?.files.find(x => x.path === p), r = f?.role ? roleOf(f.role) : null;
   const ts = Object.entries(toBe.types).filter(([, t]) => samePath((t.file || '').split(':')[0], p));
   const imp = f?.imported_by || f?.importers || null, uses = f?.imports || null;
   const bs = archAn().rules?.flatMap(x => (x.breaks || []).filter(b => b.from === p || b.to === p).map(b => ({...b, text: x.text}))) || [];
@@ -3279,7 +3301,7 @@ function filePage() {
     <h4>Types in this file</h4><ul class="members">${ts.map(([k, t]) => `<li><a class="linkb" data-act="thread.goto" data-key="type:${esc(k)}"><span class="kind">${esc(t.kind)}</span> ${esc(t.name)}</a></li>`).join('') || '<li class="mute">none in the model</li>'}</ul>
     ${imp ? `<h4>Imported by</h4>${flist(imp)}` : ''}${uses ? `<h4>Imports</h4>${flist(uses)}` : ''}
     <h4>Rule breaks</h4>${bs.length ? `<ul class="members">${bs.map(b => `<li><span>${esc(b.text)}<br><span class="mute mono" style="font-size:12px">${esc(baseName(b.from))} → ${esc(baseName(b.to || ''))}</span>${b.detail ? `<br><span class="mute">${esc(b.detail)}</span>` : ''}</span></li>`).join('')}</ul>` : '<p class="mute">None.</p>'}
-    ${noteBox('file:' + p)}`;
+    ${codeSection(p, line)}${noteBox(anchorOf(sel))}`;
 }
 // On the page of a component that is a unit.
 function unitBox(c) {
@@ -3924,6 +3946,7 @@ function gotoAnchor(key) {
   }
   const [k, ...r] = key.split(':'), x = r[0];
   if (k === 'task' || k === 'step') return showTask(r.join(':').split('#')[0], key);
+  if (k === 'file') { const a = parseFileAnchor(r.join(':')); return openCode(a.file, a.line); }
   if (k === 'finding') return findById(r.join(':')) ? actions['find.show']({dataset: {id: r.join(':')}}) : toast('That finding is no longer reported.');
   if (k === 'type') { view = 'types'; sel = {kind: 'type', id: x}; const c = (toBe.types[x] || asIs.types[x])?.comp; if (c && !visibleTypes()?.ids.has(x)) focus.add(c); }
   else if (k === 'comp') { view = view === 'glossary' ? 'glossary' : 'components'; sel = {kind: 'comp', id: x}; }
@@ -3977,12 +4000,12 @@ function verifyHTML() {
 // ---------- the left column: the plan as a document, and item pages ----------
 const openSecs = new Set(JSON.parse(localStorage.getItem('archplan.openSecs') || '[]'));
 const crumb = (...parts) => `<div class="crumb"><a data-act="page.plan">Plan</a>${parts.map(p => ' › ' + p).join('')}</div>`;
-const SEC_OF = {file: 'Roles', type: 'Types', comp: 'Components', concept: 'Glossary', tedge: 'Types', cedge: 'Components', msg: 'Sequences', leak: 'Glossary'};
+const SEC_OF = {ovg: 'Overview', file: 'Code', type: 'Types', comp: 'Components', concept: 'Glossary', tedge: 'Types', cedge: 'Components', msg: 'Sequences', leak: 'Glossary'};
 function itemPage() {
   const body = inspector();
   if (multi.length) return crumb('Selection') + body;
   if (sel.kind === 'pair') return body;
-  const sec = sel.kind === 'comp' && view === 'glossary' ? 'Glossary' : SEC_OF[sel.kind] || '';
+  const sec = sel.kind === 'comp' && view === 'glossary' ? 'Glossary' : sel.kind === 'file' && view === 'roles' ? 'Roles' : SEC_OF[sel.kind] || '';
   const label = anchorLabel(anchorOf(sel)).replace(/^component /, '');
   return `<div class="crumb" style="display:flex;gap:6px"><span><a data-act="page.plan">${{arch: 'Architecture', find: 'Findings'}[homePage()] || 'Plan'}</a> › ${esc(sec)} › <span style="color:var(--ink)">${esc(label)}</span></span><span class="spacer"></span><button class="linkb" data-act="page.comment">Comment</button></div>` + body;
 }
@@ -4101,6 +4124,8 @@ function legend() {
     : view === 'components' ? layers() + '<span style="color:#dc2626">⊘ not allowed by policy</span><span>edge label = importing files or type references</span>'
       + (!focus.size && Object.keys(toBe.components).length > BIG_COMPS ? '<span><b>Large model:</b> only changed, violating and selected edges are drawn. Double-click a component to focus it.</span>' : '')
     : view === 'roles' ? '<span>lane = role, box = file</span><span>dashed box = role missing in this unit</span><span style="color:#dc2626">╍▶ rule break</span><span style="color:#dc2626">╍ → name: break to another unit</span>'
+    : view === 'overview' ? '<span>box = layer, or top folder</span><span>edge label = importing files or type references</span><span style="color:#dc2626">red = not allowed by policy</span><span>double-click a box to see its components</span>'
+    : view === 'code' ? ''
     : view === 'glossary' ? '<span>box = owner component</span><span>tag = concept (grey: vendor)</span><span>→ n× = term occurrences</span><span>··› declared uses / avoid</span><span style="color:#dc2626">⚑ red = leak</span>'
     : '<span>━▶ sync call</span><span>╍▷ async</span><span>▯ active</span><span>💬 review note</span>';
   $('legend').innerHTML = d + v;
@@ -4120,7 +4145,7 @@ function renderFocus() {
     + (focus.size ? '<button class="x" data-unfocus="*" title="Clear focus">clear</button>' : '');
   $('extChk').checked = showExternal;
   $('leafChk').checked = hideLeaves;
-  $('focusBox').style.display = view === 'seq' || view === 'roles' ? 'none' : '';
+  $('focusBox').style.display = view === 'seq' || view === 'roles' || codeView() ? 'none' : '';
   const seqs = Object.entries({...asIs.sequences, ...toBe.sequences});
   if (seqFilter && !seqs.some(([k]) => k === seqFilter)) seqFilter = '';
   $('seqFilter').style.display = seqs.length ? '' : 'none';
@@ -4139,6 +4164,234 @@ $('extChk').addEventListener('change', e => { showExternal = e.target.checked; p
 $('leafChk').addEventListener('change', e => { hideLeaves = e.target.checked; localStorage.setItem('archplan.hideLeaves', hideLeaves ? '1' : '0'); positions.components = {}; positions.types = {}; render(true); });
 cy.on('dbltap', 'node.cmp, node.par', e => { const u = !e.originalEvent?.shiftKey && unitOfComp(e.target.data('sid')); if (u) return showUnit(u.id); setFocus([e.target.data('sid')], e.originalEvent?.shiftKey); });
 
+// ---------- zoom levels: overview, code, breadcrumb (docs/zoom-levels.md) ----------
+const codeView = () => view === 'code' || view === 'overview';
+const graphView = () => !['seq', 'roles', 'code', 'overview'].includes(view);
+const normPath = s => String(s || '').replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/:\d+$/, '');
+const lineOfRef = s => { const r = /:(\d+)$/.exec(String(s || '')); return r ? +r[1] : 0; };
+const parseFileAnchor = id => { const i = String(id).lastIndexOf('#L'), n = i < 0 ? NaN : +String(id).slice(i + 2); return Number.isInteger(n) && n > 0 ? {file: id.slice(0, i), line: n} : {file: id, line: 0}; };
+let codeAt = null, codeShown = '';
+const CODE = {};
+function fileComp(f) {
+  const x = META.files?.[f]?.component;
+  if (x) return x;
+  const t = Object.values(asIs.types).find(t => normPath(t.file) === f);
+  return t?.comp || null;
+}
+// What the model knows about each line of a file: types, import sites, term leaks.
+function codeMarks(f) {
+  const out = new Map(), add = (n, label, anchor) => { if (n > 0) { if (!out.has(n)) out.set(n, []); out.get(n).push({label, anchor}); } };
+  for (const [id, t] of Object.entries(asIs.types)) if (normPath(t.file) === f) add(lineOfRef(t.file), `${t.kind} ${t.name}`, 'type:' + id);
+  for (const e of compEdges(asIs).values()) for (const x of e.evidence || []) if (normPath(x) === f) add(lineOfRef(x), `uses ${cname(asIs, e.to)}`, 'cedge:' + e.key);
+  for (const l of leaks(asIs)) for (const x of l.evidence || []) if (normPath(x) === f) add(lineOfRef(x), `${conceptName(asIs, l.concept)} term`, 'leak:' + leakKey(l));
+  return out;
+}
+function openCode(file, line) {
+  const f = normPath(file); if (!f) return;
+  codeAt = {file: f, line: line || lineOfRef(file) || 0};
+  view = 'code'; multi = []; sel = {kind: 'file', id: f + (codeAt.line ? '#L' + codeAt.line : '')};
+  render();
+}
+async function loadCode(f) {
+  if (!collab) { CODE[f] = {error: 'Code is shown only when the editor runs from archplan serve.'}; return; }
+  CODE[f] = {loading: true};
+  try { CODE[f] = await api('GET', '/api/code?file=' + encodeURIComponent(f)); }
+  catch (err) { CODE[f] = {error: err.message}; }
+  if (view === 'code' && codeAt?.file === f) renderCode();
+}
+function editorLink(base, f, line) {
+  const b = String(base || '').replace(/\\/g, '/').replace(/\/+$/, '');
+  const p = (b.startsWith('/') ? b : '/' + b) + '/' + f;
+  return 'vscode://file' + p.split('/').map(encodeURIComponent).join('/').replace(/^\/([A-Za-z])%3A/, '/$1:') + (line ? ':' + line : '');
+}
+function renderCode() {
+  const el = $('code'); el.textContent = '';
+  if (!codeAt) { el.innerHTML = '<div class="rempty">Open a file from a type, a dependency or a component page.</div>'; return; }
+  const f = codeAt.file, c = CODE[f];
+  if (!c) { loadCode(f); el.innerHTML = '<div class="rempty">Loading…</div>'; return; }
+  if (c.loading) { el.innerHTML = '<div class="rempty">Loading…</div>'; return; }
+  const comp = fileComp(f), marks = codeMarks(f);
+  const head = document.createElement('div'); head.className = 'code-h';
+  head.innerHTML = `<b class="mono"></b>${comp ? ` <span class="mute">in</span> <a class="linkb" data-act="code.comp" data-id="${esc(comp)}">${esc(cname(asIs, comp))}</a>` : ''}<span class="spacer"></span>`;
+  head.querySelector('b').textContent = f;
+  if (c.error) {
+    el.append(head);
+    const d = document.createElement('div'); d.className = 'rempty'; d.textContent = c.error; el.append(d); return;
+  }
+  if (c.stale) head.insertAdjacentHTML('beforeend', '<span class="pill warn" title="The file changed after the last export; marked lines may be off">changed since export</span>');
+  const a = document.createElement('a'); a.className = 'btn'; a.textContent = 'Open in editor'; a.title = 'Open in VS Code';
+  a.setAttribute('href', editorLink(c.base, f, codeAt.line));
+  const r = document.createElement('button'); r.className = 'btn'; r.textContent = 'Reload'; r.dataset.act = 'code.reload';
+  head.append(a, r); el.append(head);
+  const threadLines = new Map();
+  for (const t of threads) { const p = t.anchor?.startsWith('file:') && parseFileAnchor(t.anchor.slice(5)); if (p && p.file === f && p.line) threadLines.set(p.line, (threadLines.get(p.line) || 0) + 1); }
+  const body = document.createElement('div'); body.className = 'code-b';
+  const frag = document.createDocumentFragment();
+  c.lines.forEach((text, i) => {
+    const n = i + 1, row = document.createElement('div');
+    row.className = 'cl' + (n === codeAt.line ? ' at' : '') + (marks.has(n) ? ' mk' : '');
+    row.dataset.n = n;
+    const g = document.createElement('span'); g.className = 'cn'; g.textContent = n;
+    const cm = document.createElement('span'); cm.className = 'cc'; cm.textContent = threadLines.has(n) ? '💬' + threadLines.get(n) : '+'; cm.title = 'Comment on this line';
+    if (threadLines.has(n)) cm.classList.add('has');
+    const tx = document.createElement('span'); tx.className = 'ct'; tx.textContent = text || ' ';
+    row.append(g, cm, tx);
+    for (const m of marks.get(n) || []) { const b = document.createElement('button'); b.className = 'cmk'; b.textContent = m.label; b.dataset.key = m.anchor; b.title = 'Show in the diagram'; row.append(b); }
+    frag.append(row);
+  });
+  body.append(frag);
+  if (c.truncated) { const d = document.createElement('div'); d.className = 'rempty'; d.textContent = `Showing the first ${c.lines.length} of ${c.count} lines.`; body.append(d); }
+  el.append(body);
+  const key = f + '#' + codeAt.line;
+  if (codeShown !== key) {
+    codeShown = key;
+    const at = body.querySelector('.cl.at');
+    if (at) requestAnimationFrame(() => { el.scrollTop = Math.max(0, at.offsetTop - el.clientHeight / 3); });
+    else el.scrollTop = 0;
+  }
+}
+$('code').addEventListener('click', e => {
+  const mk = e.target.closest('.cmk'); if (mk) return gotoAnchor(mk.dataset.key);
+  const row = e.target.closest('.cl'); if (!row || !codeAt) return;
+  codeAt.line = +row.dataset.n;
+  sel = {kind: 'file', id: codeAt.file + '#L' + codeAt.line};
+  $('code').querySelectorAll('.cl.at').forEach(x => x.classList.remove('at')); row.classList.add('at');
+  codeShown = codeAt.file + '#' + codeAt.line;
+  renderSide();
+  if (e.target.closest('.cc')) requestAnimationFrame(() => $('c-new')?.focus());
+});
+// The code part of the file page, when the Code view shows the file.
+function codeSection(f, line) {
+  const marks = line ? codeMarks(f).get(line) || [] : [];
+  const c = CODE[f], txt = line && c?.lines ? c.lines[line - 1] : null;
+  return `${line ? `<p class="mute">Line ${line}</p>` : ''}${txt != null ? `<pre class="raw mono" style="font-size:12.5px">${esc(txt.trim() || ' ')}</pre>` : ''}
+    ${marks.length ? `<h4>On this line</h4><ul class="members">${marks.map(m => `<li><a class="linkb" data-act="thread.goto" data-key="${esc(m.anchor)}">${esc(m.label)}</a></li>`).join('')}</ul>` : ''}
+    ${view === 'code' ? '' : `<div class="row"><button class="btn" data-act="code.open" data-file="${esc(f)}" data-line="${line || ''}">Show the code</button></div>`}`;
+}
+// Files of a component in the as-is model, for its page.
+function compFiles(c) {
+  const fs = Object.entries(META.files || {}).filter(([, x]) => x?.component === c).map(([p]) => p).sort();
+  if (!fs.length) return '';
+  const li = fs.slice(0, 60).map(p => `<li><a class="linkb mono" style="font-size:12.5px" data-act="code.open" data-file="${esc(p)}">${esc(p)}</a></li>`).join('');
+  return `<details><summary>Files <span class="mute">${fs.length}</span></summary><ul class="members">${li}${fs.length > 60 ? `<li class="mute">… ${fs.length - 60} more</li>` : ''}</ul></details>`;
+}
+const codeLink = (ref, line) => { const f = normPath(ref); return f ? `<a class="linkb mono" data-act="code.open" data-file="${esc(f)}" data-line="${line || lineOfRef(ref) || ''}">📍 ${esc(ref)}${line && !lineOfRef(ref) ? ':' + line : ''}</a>` : ''; };
+
+// Overview: one box per layer, or per top folder.
+let ovSel = '', ovGroup = '';
+function ovGroups() {
+  const m = mode === 'asis' ? asIs : toBe, ids = Object.keys(m.components);
+  const ext = ids.filter(id => m.components[id].kind === 'external'), int = ids.filter(id => m.components[id].kind !== 'external');
+  const G = new Map(), of = {}, put = (gid, name, c) => { if (!G.has(gid)) G.set(gid, {id: gid, name, comps: []}); G.get(gid).comps.push(c); of[c] = gid; };
+  if (int.some(id => m.components[id].layer)) {
+    for (const l of m.layers || []) G.set('l:' + l.id, {id: 'l:' + l.id, name: l.name, comps: []});
+    for (const id of int) { const l = m.components[id].layer; put(l ? 'l:' + l : 'l:', l ? layerName(m, l) : 'No layer', id); }
+  } else {
+    const segs = int.map(id => (m.components[id].path || '').split('/').filter(Boolean));
+    let k = 0; const withPath = segs.filter(s => s.length);
+    while (withPath.length && withPath.every(s => s.length > k && s[k] === withPath[0][k])) k++;
+    int.forEach((id, i) => { const s = segs[i]; if (s.length > k) put('p:' + s.slice(0, k + 1).join('/'), s[k], id); else put('c:' + id, cname(m, id), id); });
+  }
+  if (showExternal) ext.forEach(id => put('x:', 'External', id));
+  for (const [k, g] of G) if (!g.comps.length) G.delete(k);
+  return {m, G, of};
+}
+function ovData() {
+  const {m, G, of} = ovGroups(), E = new Map(), inner = {};
+  const edges = mode === 'diff' ? viewCompEdges() : compEdges(m);
+  for (const e of edges.values()) {
+    const a = of[e.from], b = of[e.to]; if (!a || !b) continue;
+    const st = mode === 'diff' ? D.cedge[e.key] || '' : '', bad = !allowed(toBe, e.from, e.to);
+    if (a === b) { inner[a] = (inner[a] || 0) + 1; continue; }
+    const k = a + '\u0001' + b;
+    if (!E.has(k)) E.set(k, {from: a, to: b, weight: 0, n: 0, changed: false, bad: 0, keys: []});
+    const x = E.get(k); x.weight += edgeCount(e); x.n++; x.keys.push(e.key); if (st) x.changed = true; if (bad) x.bad++;
+  }
+  for (const g of G.values()) {
+    g.inner = inner[g.id] || 0;
+    g.changed = mode === 'diff' && g.comps.some(c => D.comp[c] || Object.entries({...asIs.types, ...toBe.types}).some(([id, t]) => t.comp === c && D.type[id]));
+  }
+  return {m, G, E, of};
+}
+function renderOverview() {
+  const el = $('overview'), {G, E} = ovData();
+  if (!G.size) { el.innerHTML = '<div class="rempty">No components in this model.</div>'; return; }
+  const g = new dagre.graphlib.Graph(); g.setGraph({rankdir: 'TB', nodesep: 40, ranksep: 70, marginx: 20, marginy: 20}); g.setDefaultEdgeLabel(() => ({}));
+  for (const x of G.values()) g.setNode(x.id, {width: Math.max(150, 9 * x.name.length + 40), height: 62});
+  for (const e of E.values()) g.setEdge(e.from, e.to);
+  dagre.layout(g);
+  const W = g.graph().width || 400, H = g.graph().height || 300;
+  const col = s => s === 'bad' ? 'var(--rem)' : s === 'chg' ? 'var(--chg)' : 'var(--edge)';
+  const edges = [...E.values()].map(e => {
+    const pts = g.edge(e.from, e.to).points, d = 'M' + pts.map(p => `${p.x},${p.y}`).join('L'), mid = pts[Math.floor(pts.length / 2)];
+    const c = col(e.bad ? 'bad' : e.changed ? 'chg' : '');
+    return `<g class="ove" data-from="${esc(e.from)}" data-to="${esc(e.to)}"><path d="${d}" fill="none" stroke="${c}" stroke-width="${Math.min(6, 1 + Math.log2(1 + e.weight))}" marker-end="url(#ovArrow)"/>
+      <text x="${mid.x + 6}" y="${mid.y - 4}" font-size="11" fill="${c}">${e.weight}${e.bad ? ` · ${e.bad} not allowed` : ''}</text></g>`;
+  }).join('');
+  const nodes = [...G.values()].map(x => {
+    const n = g.node(x.id), on = ovSel === x.id;
+    return `<g class="ovn${on ? ' on' : ''}" data-g="${esc(x.id)}" transform="translate(${n.x - n.width / 2},${n.y - n.height / 2})"><title>Double-click to see its components</title>
+      <rect width="${n.width}" height="${n.height}" rx="9" fill="var(--panel)" stroke="${x.changed ? 'var(--chg)' : 'var(--line)'}" stroke-width="${x.changed ? 2.5 : 1.5}"/>
+      <text x="12" y="25" font-size="14" font-weight="600" fill="var(--ink)">${esc(x.name)}</text>
+      <text x="12" y="45" font-size="12" fill="var(--mute)">${x.comps.length} component${x.comps.length === 1 ? '' : 's'}${x.inner ? ` · ${x.inner} inner edge${x.inner === 1 ? '' : 's'}` : ''}</text></g>`;
+  }).join('');
+  el.innerHTML = `<svg viewBox="-30 -10 ${W + 60} ${H + 20}" preserveAspectRatio="xMidYMid meet"><defs><marker id="ovArrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--edge)"/></marker></defs>${edges}${nodes}</svg>`;
+}
+function drillGroup(id) {
+  const {G} = ovGroups(), x = G.get(id); if (!x) return;
+  ovGroup = id; ovSel = id; view = 'components'; sel = null; multi = [];
+  setFocusIds(x.comps); render(true);
+}
+$('overview').addEventListener('click', e => {
+  const n = e.target.closest('.ovn'); ovSel = n ? n.dataset.g : ''; sel = n ? {kind: 'ovg', id: ovSel} : null;
+  $('overview').querySelectorAll('.ovn').forEach(x => x.classList.toggle('on', x === n));  // no re-render: a double-click must land on the same box
+  renderSide();
+});
+$('overview').addEventListener('dblclick', e => { const n = e.target.closest('.ovn'); if (n) drillGroup(n.dataset.g); });
+function ovPage() {
+  const {m, G, E} = ovData(), x = G.get(sel.id);
+  if (!x) return '<p class="mute">This group is not in the current mode.</p>';
+  const out = [...E.values()].filter(e => e.from === x.id), inn = [...E.values()].filter(e => e.to === x.id);
+  const el = (l, k) => l.length ? `<ul class="members">${l.map(e => `<li><span>${esc(G.get(e[k]).name)} <span class="mute">${e.weight}${e.bad ? ` · <span style="color:var(--rem)">${e.bad} not allowed</span>` : ''}</span></span></li>`).join('')}</ul>` : '<p class="mute">None.</p>';
+  return `<div class="ins-h"><span class="kind">group</span><b>${esc(x.name)}</b>${x.changed ? ' ' + badge('changed') : ''}</div>
+    <div class="row"><button class="btn primary" data-act="ov.drill" data-id="${esc(x.id)}">Show its components</button></div>
+    <h4>Components</h4><ul class="members">${x.comps.map(c => `<li><a class="linkb" data-act="thread.goto" data-key="comp:${esc(c)}">${esc(cname(m, c))}</a>${mode === 'diff' && D.comp[c] ? ' ' + badge(D.comp[c]) : ''}</li>`).join('')}</ul>
+    <h4>Uses</h4>${el(out, 'to')}<h4>Used by</h4>${el(inn, 'from')}
+    <p class="mute fsm">Groups take no comments; comment on a component instead.</p>`;
+}
+
+// Breadcrumb: where the current view sits between the overview and the code.
+function crumbPath() {
+  if (!['overview', 'components', 'types', 'code'].includes(view)) return [];
+  const out = [{label: 'Overview', act: 'crumb.ov'}];
+  if (view === 'overview') return out;
+  const {G, of} = ovGroups();
+  let comp = sel?.kind === 'comp' ? sel.id : sel?.kind === 'type' ? (toBe.types[sel.id] || asIs.types[sel.id])?.comp : view === 'code' && codeAt ? fileComp(codeAt.file) : null;
+  if (!comp && view === 'types' && focus.size === 1) comp = [...focus][0];
+  const gid = view === 'components' && ovGroup && G.get(ovGroup)?.comps.every(c => focus.has(c)) && focus.size === G.get(ovGroup).comps.length ? ovGroup : comp ? of[comp] : null;
+  if (gid && G.get(gid) && !(G.get(gid).comps.length === 1 && G.get(gid).comps[0] === comp)) out.push({label: G.get(gid).name, act: 'crumb.group', id: gid});
+  if (comp) out.push({label: cname(toBe.components[comp] ? toBe : asIs, comp), act: 'crumb.comp', id: comp});
+  if (sel?.kind === 'type') out.push({label: (toBe.types[sel.id] || asIs.types[sel.id])?.name || sel.id, act: 'crumb.type', id: sel.id});
+  if (view === 'code' && codeAt) out.push({label: baseName(codeAt.file) + (codeAt.line ? ':' + codeAt.line : ''), act: ''});
+  return out;
+}
+function renderCrumbs() {
+  const c = crumbPath(), el = $('crumbs');
+  el.hidden = !c.length;
+  el.innerHTML = c.map((x, i) => i === c.length - 1 ? `<span>${esc(x.label)}</span>` : `<a data-act="${x.act}" data-id="${esc(x.id || '')}">${esc(x.label)}</a>`).join('<i>›</i>');
+}
+$('crumbs').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && actions[b.dataset.act]) actions[b.dataset.act](b); });
+Object.assign(actions, {
+  'code.open': e => openCode(e.dataset.file, +e.dataset.line || 0),
+  'code.reload': () => { if (codeAt) { delete CODE[codeAt.file]; codeShown = ''; renderCode(); } },
+  'code.comp': e => { view = 'types'; sel = null; setFocusIds([e.dataset.id]); render(true); },
+  'ov.drill': e => drillGroup(e.dataset.id),
+  'crumb.ov': () => { view = 'overview'; sel = ovSel ? {kind: 'ovg', id: ovSel} : null; multi = []; render(); },
+  'crumb.group': e => drillGroup(e.dataset.id),
+  'crumb.comp': e => { view = 'types'; sel = null; setFocusIds([e.dataset.id]); render(true); },
+  'crumb.type': e => gotoAnchor('type:' + e.dataset.id),
+});
+
 // ---------- archmodel/1 files ----------
 function fromArchModel(j) {
   if (j.format !== 'archmodel/1') throw new Error(`expected format "archmodel/1", got ${JSON.stringify(j.format)}`);
@@ -4156,7 +4409,7 @@ function fromArchModel(j) {
       messages: (q.messages || []).map(x => ({...x, async: !!x.async}))};
   if (j.vocabulary) m.vocabulary = clone(j.vocabulary);
   const src = j.source || {};
-  const meta = {repo: src.repo || 'model', commit: src.ref || '?', module: src.module || '', lang: (src.languages || [])[0] || 'generic',
+  const meta = {files: j.files || {}, repo: src.repo || 'model', commit: src.ref || '?', module: src.module || '', lang: (src.languages || [])[0] || 'generic',
     commands: src.commands || {}, compositionRoot: src.compositionRoot, source: src};
   return {m, meta};
 }
@@ -4699,10 +4952,11 @@ function viewLink() {
 function applyHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   if (!p.has('view')) return;
-  if (['components', 'types', 'seq', 'glossary', 'roles'].includes(p.get('view'))) view = p.get('view');
+  if (['components', 'types', 'seq', 'glossary', 'roles', 'overview', 'code'].includes(p.get('view'))) view = p.get('view');
   if (['asis', 'tobe', 'diff'].includes(p.get('mode'))) mode = p.get('mode');
   if (p.get('focus')) setFocusIds(p.get('focus').split(','));
   if (p.get('sel')) sel = selOf(p.get('sel'));
+  if (view === 'code') { if (sel?.kind === 'file') { const a = parseFileAnchor(sel.id); codeAt = {file: a.file, line: a.line}; } else view = 'components'; }
   history.replaceState(null, '', location.pathname + location.search);
   render(true);
 }
@@ -4828,7 +5082,7 @@ function renderCanvasBar() {
   ['fitBtn', 'zoomIn', 'zoomOut'].forEach(id => $(id).disabled = !nav);
   zoomReadout();
   $('legendBtn').classList.toggle('on', showLegend);
-  $('legend').style.display = showLegend && $('gloss').style.display !== 'block' ? '' : 'none';
+  $('legend').style.display = showLegend && $('gloss').style.display !== 'block' && view !== 'code' ? '' : 'none';
 }
 function renderViewBtn() {
   const n = [hideLeaves, showExternal, !!seqFilter, glossMode !== 'map', overlay !== 'none' && view === 'components'].filter(Boolean).length;
@@ -4853,14 +5107,15 @@ function render(forceLayout) {
   renderHeader();
   document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
   $('seqSel').style.display = $('seqInfo').style.display = view === 'seq' ? '' : 'none';
-  $('focusBox').style.display = $('viewBtn').parentNode.style.display = view === 'seq' || view === 'roles' ? 'none' : '';
-  $('modes').style.display = view === 'roles' ? 'none' : '';
+  $('focusBox').style.display = view === 'seq' || view === 'roles' || codeView() ? 'none' : '';
+  $('viewBtn').parentNode.style.display = view === 'seq' || view === 'roles' || view === 'code' ? 'none' : '';
+  $('modes').style.display = view === 'roles' || view === 'code' ? 'none' : '';
   $('unitSel').style.display = $('cmpSel').style.display = view === 'roles' ? '' : 'none';
   $('draftBtn').style.display = view === 'glossary' && VOC.ok && (hasVocab(asIs) || hasVocab(toBe)) ? '' : 'none';
   $('ovBox').style.display = view === 'components' ? '' : 'none';
-  $('viewSel').value = view; $('viewSel').querySelector('[value=roles]').hidden = !ARCH;
-  $('leafOpt').style.display = view === 'glossary' || view === 'seq' ? 'none' : '';
-  $('extOpt').style.display = view === 'components' ? '' : 'none';
+  $('viewSel').value = view; $('viewSel').querySelector('[value=roles]').hidden = !ARCH; $('viewSel').querySelector('[value=code]').hidden = view !== 'code';
+  $('leafOpt').style.display = view === 'glossary' || view === 'seq' || codeView() ? 'none' : '';
+  $('extOpt').style.display = view === 'components' || view === 'overview' ? '' : 'none';
   $('glossBox').style.display = view === 'glossary' ? '' : 'none';
   $('seqFilterBox').style.display = view === 'seq' || !Object.keys(toBe.sequences).length ? 'none' : '';
   if (!toBe.sequences[curSeq]) curSeq = Object.keys(toBe.sequences)[0] || '';
@@ -4868,20 +5123,22 @@ function render(forceLayout) {
   $('undoBtn').disabled = !undoStack.length;
   const glossTable = view === 'glossary' && (glossMode === 'table' || (!hasVocab(asIs) && !hasVocab(toBe)));
   $('glossMode').value = glossMode;
-  $('cy').style.visibility = view === 'seq' || view === 'roles' || glossTable ? 'hidden' : 'visible';
+  $('cy').style.visibility = !graphView() || glossTable ? 'hidden' : 'visible';
   $('seq').style.display = view === 'seq' ? '' : 'none';
   $('roles').style.display = view === 'roles' ? '' : 'none';
+  $('code').style.display = view === 'code' ? '' : 'none';
+  $('overview').style.display = view === 'overview' ? '' : 'none';
   $('gloss').style.display = glossTable ? 'block' : 'none';
   closePop(); hideEdgeAct();
-  if (view === 'seq' || view === 'roles' || glossTable) $('emptyMsg').hidden = true;
-  if (view === 'seq') renderSeq(); else if (view === 'roles') renderRoles(); else if (glossTable) renderGloss(); else renderCy(forceLayout);
+  if (!graphView() || glossTable) { $('emptyMsg').hidden = true; $('needFocus').style.display = 'none'; }
+  if (view === 'seq') renderSeq(); else if (view === 'roles') renderRoles(); else if (view === 'code') renderCode(); else if (view === 'overview') renderOverview(); else if (glossTable) renderGloss(); else renderCy(forceLayout);
   legend(); renderCanvasBar(); renderOverlayUI(); renderViewBtn();
-  renderFocus();
+  renderFocus(); renderCrumbs();
   renderSide();
   publish();
 }
 
-$('views').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) { view = b.dataset.view; sel = null; render(); } });
+$('views').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) { view = b.dataset.view; sel = view === 'overview' && ovSel ? {kind: 'ovg', id: ovSel} : null; render(); } });
 $('viewSel').addEventListener('change', e => { view = e.target.value; sel = null; render(); });
 $('modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; if (mode === 'sugg') SUG.active ||= pending()[0]?.id; render(); } });
 $('seqSel').addEventListener('change', e => { curSeq = e.target.value; sel = null; render(); });
