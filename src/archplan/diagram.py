@@ -143,9 +143,20 @@ def node_changed(a: dict, b: dict) -> bool:
     return a.get("_id") is not None or any(a.get(k) != b.get(k) for k in ("name", "path", "layer"))
 
 
-def build(model: dict, other: dict | None = None, *, focus=(), depth: int = 1, collapse: bool = False,
-          external: bool = False, title: str = "archplan") -> Graph:
-    """A Graph of model, or of the change from model (old) to other (new)."""
+def build(model: dict, other: dict | None = None, **kw) -> Graph:
+    """A Graph of model, or of the change from model (old) to other (new).
+    A malformed model (a list where a dict belongs, a weight that is not a
+    number) raises DiagramError."""
+    try:
+        return build_graph(model, other, **kw)
+    except DiagramError:
+        raise
+    except (TypeError, ValueError, AttributeError, KeyError) as e:
+        raise DiagramError(f"the model is malformed: {type(e).__name__}: {clean(e, 200)}") from e
+
+
+def build_graph(model: dict, other: dict | None = None, *, focus=(), depth: int = 1, collapse: bool = False,
+                external: bool = False, title: str = "archplan") -> Graph:
     diff = other is not None
     oc, oe = side(model, collapse, external)
     nc, ne = side(other, collapse, external) if diff else (oc, oe)

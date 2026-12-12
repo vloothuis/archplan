@@ -121,6 +121,48 @@ class EscapeTest(unittest.TestCase):
             self.assertEqual(len(ids), len(set(ids)))
 
 
+class HostileModelTest(unittest.TestCase):
+    def test_line_separators(self):
+        for sep in ("\u0085", "\u2028", "\u2029", "\r", "\x00"):
+            m = model({"a": (f"a{sep}b", "src/a")}, [])
+            g = diagram.build(m)
+            for text in (diagram.mermaid(g), diagram.svg(g), diagram.likec4(g)):
+                self.assertNotIn(sep, text)
+                self.assertIn("a b", text)
+
+    def test_wrong_types(self):
+        bad = [{"format": "archmodel/1", "components": [1, 2]},
+               {"format": "archmodel/1", "components": {"a": {"name": 5, "path": ["x"]}}, "dependencies": "x"},
+               model({"a": ("a", "a"), "b": ("b", "b")}, [("a", "b")]) | {"dependencies": [{"from": "a", "to": "b",
+                                                                                          "weight": "many"}]},
+               model({"a": ("a", "a")}, []) | {"dependencies": [{"from": ["a"], "to": "a"}]}]
+        for m in bad:
+            try:
+                g = diagram.build(m, m, external=True)
+            except diagram.DiagramError as e:
+                self.assertIn("malformed", str(e))
+            else:
+                diagram.mermaid(g), diagram.svg(g), diagram.likec4(g)
+        self.assertIn("no diagram", ci.change_diagram(bad[2], OLD, [])["note"])
+
+    def test_worst_case_size_and_time(self):
+        """The largest graph the command draws by default: 150 components, 600
+        dependencies that span many layers, and labels at the length cap."""
+        import time
+        n = diagram.MAX_NODES
+        comps = {f"c{i}": ("w" * 200 + str(i), f"src/{'d/' * 30}c{i}") for i in range(n)}
+        deps = [(f"c{i}", f"c{j}") for i in range(n) for j in (i + 1, i + 7, i + 31, n - 1 - i) if j < n and j != i]
+        deps = deps[:diagram.MAX_EDGES]
+        m = model(comps, deps)
+        t = time.monotonic()
+        g = diagram.build(m, m)
+        diagram.check_size(g)
+        texts = [diagram.mermaid(g), diagram.svg(g), diagram.likec4(g)]
+        took = time.monotonic() - t
+        self.assertLess(took, 10, took)
+        self.assertLess(max(len(x) for x in texts), 2_000_000)
+
+
 class LayoutTest(unittest.TestCase):
     def test_layers_and_cycles(self):
         m = model({c: (c, f"src/{c}") for c in "abcde"}, [("a", "b"), ("b", "c"), ("c", "a"), ("a", "d"),

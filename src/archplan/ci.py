@@ -277,7 +277,10 @@ def change_diagram(base_model: dict | None, head_model: dict | None, failing: li
         return None
     marked = {c for f in failing for c in f.get("components") or []}
     for collapse in (False, True):
-        g, keep = diagram.changed(base_model, head_model, marked, collapse=collapse)
+        try:
+            g, keep = diagram.changed(base_model, head_model, marked, collapse=collapse)
+        except diagram.DiagramError as e:
+            return {"note": f"no diagram: {e}"}
         if g is None:
             return None
         if len(g.nodes) <= diagram.PR_NODES and len(g.edges) <= diagram.PR_EDGES:
