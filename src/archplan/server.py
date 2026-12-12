@@ -65,6 +65,17 @@ def make_handler(p: Project, store: Store):
     findings.arch = arch  # share the profile analysis cache
     vocab = Vocab(p)
     vocab_lock = threading.Lock()
+    scen = {"key": None, "data": None}
+
+    def scenario_data():
+        """The scenarios of the as-is model, computed once per model version.
+        Callers hold arch_lock: the security helpers keep module-level caches."""
+        from .detectors import Context
+        from .scenarios import scenarios
+        key = etag(p.model_path)
+        if scen["key"] != key:
+            scen["data"], scen["key"] = scenarios(Context(p, arch)), key
+        return {**scen["data"], "model_etag": key}
 
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *a, **kw):
@@ -176,6 +187,12 @@ def make_handler(p: Project, store: Store):
                 try:
                     with arch_lock:
                         return self.send_json({**arch.state(), **changes(p, store, agents)})
+                except ArchitectureError as e:
+                    return self.send_json({"error": str(e)}, HTTPStatus.NOT_FOUND)
+            if path == "/api/scenarios":
+                try:
+                    with arch_lock:
+                        return self.send_json(scenario_data())
                 except ArchitectureError as e:
                     return self.send_json({"error": str(e)}, HTTPStatus.NOT_FOUND)
             if path == "/api/schema":
@@ -438,6 +455,10 @@ def free_port(host: str, start: int, tries: int = 20) -> int:
 
 class Server(ThreadingHTTPServer):
     """Counts the requests in flight, so a restart can wait for them."""
+
+    # The page opens a dozen requests at once. While one thread computes
+    # findings, the default backlog of 5 overflows and macOS resets the rest.
+    request_queue_size = 64
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
