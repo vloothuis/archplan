@@ -1,0 +1,65 @@
+name: Architecture
+
+# Runs archplan ci on each pull request: findings, the ratchet, and a
+# diagram of the dependencies that changed. The check job runs the pull
+# request's code with a read-only token; the comment job posts the summary
+# and does not run that code. See docs/ci.md.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  archplan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10"
+      - name: Configure
+        run: |
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+          printf '%s\n' '{"name": "archplan", "model": ".archplan/model.archmodel.json",' \
+            ' "export": "archplan export-python -o .archplan/model.archmodel.json"}' > .archplan/config.json
+      - name: archplan ci
+        run: >
+          archplan ci --base "origin/$BASE_REF" --format github
+          --summary archplan-summary.md --diagram-dir archplan-diagrams
+        env:
+          ARCHPLAN_CI_TRUST: "1"
+          BASE_REF: ${{ github.base_ref }}
+      - if: always()
+        run: test -f archplan-summary.md && cat archplan-summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: archplan
+          if-no-files-found: ignore
+          path: |
+            archplan-summary.md
+            archplan-diagrams/
+
+  comment:
+    needs: archplan
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: archplan
+      - run: >
+          test -f archplan-summary.md &&
+          gh pr comment "$PR" --repo "$REPO" --body-file archplan-summary.md
+          --edit-last --create-if-none
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}

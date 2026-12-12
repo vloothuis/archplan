@@ -15,6 +15,10 @@ adds four things:
              sides, so only the code differs.
   reports    a markdown summary (--summary, default $GITHUB_STEP_SUMMARY)
              and SARIF 2.1.0 for code scanning (--sarif).
+  diagram    with a base, a Mermaid diagram of the dependencies the PR
+             adds or removes, in the summary; --diagram-dir also writes
+             before.svg, after.svg and diff.svg (and PNG, when a rasterizer
+             is installed).
   reminder   a notice when a ratchet metric got better, with the command
              that keeps the better value.
 
@@ -262,6 +266,107 @@ def in_diff(f: dict, files: set, comps: set) -> bool:
     return bool(set(f.get("files") or []) & files or set(f.get("components") or []) & comps)
 
 
+# ---------- the diagram ----------
+
+def change_diagram(base_model: dict | None, head_model: dict | None, failing: list, touched=()) -> dict | None:
+    """What the summary shows of the PR: the dependencies that changed and
+    the components in touched (those whose files changed) with their direct
+    dependencies. {"graph", "keep", "collapsed"}, {"note"} when it is too
+    large to draw, or {"same"} when there is nothing to draw; None without a
+    base. Above the size cap, the context is left out first, then nested
+    components are folded into their top-level one."""
+    from . import diagram
+    if not base_model or not head_model:
+        return None
+    marked = {c for f in failing for c in f.get("components") or []}
+
+    def fits(g):
+        return len(g.nodes) <= diagram.PR_NODES and len(g.edges) <= diagram.PR_EDGES
+
+    for collapse in (False, True):
+        try:
+            g, keep = diagram.changed(base_model, head_model, marked, collapse=collapse, touched=touched, fits=fits)
+        except diagram.DiagramError as e:
+            return {"note": f"no diagram: {e}"}
+        if g is None:
+            # The collapsed pass can fold every change into one component.
+            return {"same": True} if not collapse else {"note": "the dependencies that changed are all inside top-level "
+                                                      "components and too many to draw here."}
+        if fits(g):
+            return {"graph": g, "keep": keep, "collapsed": collapse}
+    added = sum(1 for e in g.edges.values() if e["status"] == "added")
+    removed = sum(1 for e in g.edges.values() if e["status"] == "removed")
+    return {"note": f"{plural(added, 'dependency')} added and {removed} removed between {len(g.nodes)} top-level "
+                    f"components: too many to draw here. Draw them with `archplan diagram --base-model BASE.json "
+                    f"--format svg -o diff.svg`."}
+
+
+def diagram_json(d: dict) -> dict:
+    from . import diagram
+    if d.get("note") or d.get("same"):
+        return {k: d[k] for k in ("note", "same") if k in d}
+    return {"mermaid": diagram.mermaid(d["graph"]), "collapsed": d["collapsed"], "counts": d["graph"].counts()}
+
+
+def diagram_section(d: dict | None) -> list:
+    from . import diagram
+    if not d:
+        return []
+    out = ["### Dependencies", ""]
+    if d.get("note"):
+        return out + [md(d["note"]), ""]
+    if d.get("same"):
+        return out + ["No component changed, and the dependencies between components are the same as on the base.", ""]
+    if not d["graph"].counts().keys() - {"same"}:
+        out += ["No dependency between components changed. These are the components this PR changed, with their "
+                "direct dependencies.", ""]
+    out += ["```mermaid", diagram.mermaid(d["graph"]).rstrip(), "```", "", diagram.MERMAID_LEGEND
+            + (" Nested components are folded into their top-level component." if d["collapsed"] else ""), ""]
+    return out
+
+
+def checked_dir(path: str, root: Path) -> Path:
+    """path as a directory to write into. In CI it may be inside the PR's
+    checkout, where the PR's author can commit a symlink: path and every
+    folder above it, up to the repository root, must not be one. Folders
+    above the root (such as /tmp on macOS) are the runner's."""
+    out = Path(os.path.abspath(path))
+    top = Path(os.path.realpath(root))
+    for d in [out, *out.parents]:
+        if d.is_symlink():
+            at = Path(os.path.realpath(d.parent))
+            if at == top or top in at.parents:
+                raise ProjectError(f"--diagram-dir {path}: {d} is a symlink")
+    if out.exists() and not out.is_dir():
+        raise ProjectError(f"--diagram-dir {path} is not a directory")
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def write_diagrams(path: str, base_model: dict, head_model: dict, d: dict, root: Path) -> list:
+    """before.svg, after.svg and diff.svg in path, plus PNG when a
+    rasterizer is installed. Returns notes."""
+    from . import diagram
+    out = checked_dir(path, root)
+    if not d or not d.get("graph"):
+        return []
+    keep, collapse = d["keep"], d["collapsed"]
+    sides = {"before": diagram.build(base_model, external=True, collapse=collapse, title="Before"),
+             "after": diagram.build(head_model, external=True, collapse=collapse, title="After")}
+    files = {k: diagram.svg(diagram.subgraph(g, keep)) for k, g in sides.items()}
+    files["diff"] = diagram.svg(d["graph"])
+    for k, text in files.items():
+        diagram.write_text(out / f"{k}.svg", text)
+    if diagram.rasterizer() is None:
+        return ["no PNG diagrams: " + diagram.PNG_HINT]
+    try:
+        for k, text in files.items():
+            diagram.png(text, out / f"{k}.png")
+    except diagram.DiagramError as e:
+        return [f"no PNG diagrams: {e}"]
+    return []
+
+
 # ---------- reports ----------
 
 def md(s) -> str:
@@ -306,6 +411,7 @@ def summary(res: dict) -> str:
         lines += [f"### New findings ({len(res['failing'])})", ""] + table(res["failing"], diff_col)
     if res.get("fixed"):
         lines += [f"### Fixed since the base ({len(res['fixed'])})", ""] + table(res["fixed"], False)
+    lines += diagram_section(res.get("diagram"))
     if res.get("on_base"):
         lines += ["<details><summary>" + f"Already on the base ({len(res['on_base'])})</summary>", ""] \
             + table(res["on_base"], False) + ["</details>", ""]
