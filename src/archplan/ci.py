@@ -268,25 +268,31 @@ def in_diff(f: dict, files: set, comps: set) -> bool:
 
 # ---------- the diagram ----------
 
-def change_diagram(base_model: dict | None, head_model: dict | None, failing: list) -> dict | None:
-    """What the summary shows of the dependencies that changed: {"graph",
-    "keep", "collapsed"}, {"note"} when it is too large to draw, or {"same"}
-    when nothing changed; None without a base. A diagram above the size cap is
-    tried again with nested components folded into their top-level one."""
+def change_diagram(base_model: dict | None, head_model: dict | None, failing: list, touched=()) -> dict | None:
+    """What the summary shows of the PR: the dependencies that changed and
+    the components in touched (those whose files changed) with their direct
+    dependencies. {"graph", "keep", "collapsed"}, {"note"} when it is too
+    large to draw, or {"same"} when there is nothing to draw; None without a
+    base. Above the size cap, the context is left out first, then nested
+    components are folded into their top-level one."""
     from . import diagram
     if not base_model or not head_model:
         return None
     marked = {c for f in failing for c in f.get("components") or []}
+
+    def fits(g):
+        return len(g.nodes) <= diagram.PR_NODES and len(g.edges) <= diagram.PR_EDGES
+
     for collapse in (False, True):
         try:
-            g, keep = diagram.changed(base_model, head_model, marked, collapse=collapse)
+            g, keep = diagram.changed(base_model, head_model, marked, collapse=collapse, touched=touched, fits=fits)
         except diagram.DiagramError as e:
             return {"note": f"no diagram: {e}"}
         if g is None:
             # The collapsed pass can fold every change into one component.
             return {"same": True} if not collapse else {"note": "the dependencies that changed are all inside top-level "
                                                       "components and too many to draw here."}
-        if len(g.nodes) <= diagram.PR_NODES and len(g.edges) <= diagram.PR_EDGES:
+        if fits(g):
             return {"graph": g, "keep": keep, "collapsed": collapse}
     added = sum(1 for e in g.edges.values() if e["status"] == "added")
     removed = sum(1 for e in g.edges.values() if e["status"] == "removed")
@@ -306,11 +312,14 @@ def diagram_section(d: dict | None) -> list:
     from . import diagram
     if not d:
         return []
-    out = ["### Dependencies changed", ""]
+    out = ["### Dependencies", ""]
     if d.get("note"):
         return out + [md(d["note"]), ""]
     if d.get("same"):
-        return out + ["None: the dependencies between components are the same as on the base.", ""]
+        return out + ["No component changed, and the dependencies between components are the same as on the base.", ""]
+    if not d["graph"].counts().keys() - {"same"}:
+        out += ["No dependency between components changed. These are the components this PR changed, with their "
+                "direct dependencies.", ""]
     out += ["```mermaid", diagram.mermaid(d["graph"]).rstrip(), "```", "", diagram.MERMAID_LEGEND
             + (" Nested components are folded into their top-level component." if d["collapsed"] else ""), ""]
     return out

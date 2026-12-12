@@ -703,24 +703,35 @@ def write_text(path, text: str) -> None:
 PR_NODES, PR_EDGES = 30, 60
 
 
-def changed(old: dict, new: dict, marked=(), collapse: bool = False) -> tuple:
-    """(diff Graph of only the changed neighbourhood, the set of its nodes):
-    components added, removed or renamed, the ends of dependencies added or
-    removed, and the dependencies between those components that did not
-    change, for context. External components count. Components in marked
-    (those of new findings) are marked. (None, set()) when nothing changed."""
-    g = build(old, new, external=True, collapse=collapse, title="Dependencies changed")
-    keep = {c for c, n in g.nodes.items() if n["status"] != "same"}
+def changed(old: dict, new: dict, marked=(), collapse: bool = False, touched=(), fits=None) -> tuple:
+    """(diff Graph of what the PR changed, the set of its nodes): components
+    added, removed or renamed, the ends of dependencies added or removed,
+    the components in touched (those whose files changed) and their direct
+    dependencies, and the dependencies between all of these, for context.
+    External components count. Components in marked (those of new findings)
+    are marked. When fits(graph) is false, the neighbours of touched and then
+    touched itself are left out. (None, set()) when there is nothing to draw."""
+    g = build(old, new, external=True, collapse=collapse, title="Dependencies")
+    top = (lambda c, par=parents({**components(old, True), **components(new, True)}): top_of(c, par)) \
+        if collapse else (lambda c: c)
+    core = {c for c, n in g.nodes.items() if n["status"] != "same"}
     for (a, b), e in g.edges.items():
         if e["status"] != "same":
-            keep |= {a, b}
-    if not keep:
+            core |= {a, b}
+    touched = {top(c) for c in touched} & set(g.nodes)
+    near = core | touched
+    wide = near | {x for (a, b) in g.edges for x in (a, b) if a in touched or b in touched}
+    marked = {top(c) for c in marked}
+    sub, keep = None, set()
+    for keep in dict.fromkeys(map(frozenset, (wide, near, core))):
+        if not keep:
+            continue
+        sub = subgraph(g, keep)
+        if fits is None or fits(sub):
+            break
+    if sub is None:
         return None, set()
-    sub = subgraph(g, keep)
-    if collapse:
-        par = parents({**components(old, True), **components(new, True)})
-        marked = {top_of(c, par) for c in marked}
     for c in marked:
         if c in sub.nodes:
             sub.nodes[c]["finding"] = True
-    return sub, keep
+    return sub, set(keep)

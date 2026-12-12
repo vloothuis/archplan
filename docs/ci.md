@@ -178,7 +178,7 @@ The markdown summary has:
   diff;
 - the findings that the pull request fixed, and the ones already on the
   base;
-- with a base, a diagram of the dependencies that changed. See
+- with a base, a diagram of the components and dependencies that changed. See
   [Diagrams](#diagrams);
 - the ratchet: each metric in the baseline, on the base and now;
 - the plan, when there is a target: the number of differences between the
@@ -196,6 +196,9 @@ the pull request changed between components:
 
 - components it adds, removes or renames, marked `+`, `−` and `~`;
 - dependencies it adds (thick green arrows) or removes (dashed red arrows);
+- with `--base`, the components whose files it changed and their direct
+  dependencies, so a pull request that changes no dependency still has a
+  diagram;
 - the unchanged dependencies between those components, in grey, for
   context;
 - `⚠` on a component that has a new finding.
@@ -205,10 +208,12 @@ component whose id changed but whose path did not is a rename, not a
 removal and an addition. A dependency whose weight changed is not drawn.
 
 The diagram shows only that neighbourhood. Above 30 components or 60
-dependencies, archplan draws it again with nested components folded into
-their top-level component. When that is still too large, the summary has a
-note with the counts and the command that draws it on your machine. When
-no dependency between components changed, the section says so.
+dependencies, archplan leaves out the dependencies of the changed
+components, then those components themselves, and then draws it again with
+nested components folded into their top-level component. When that is still
+too large, the summary has a note with the counts and the command that
+draws it on your machine. When there is nothing to draw, the section says
+so.
 `--no-diagram` leaves the section out.
 
 GitHub renders Mermaid in Markdown, so the diagram shows in the job summary

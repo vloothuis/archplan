@@ -539,7 +539,8 @@ def cmd_ci(a):
             if ctx.model.get("sequences"):
                 res["blast"] = blast.report(ctx, files, 10)
         if not a.no_diagram:
-            res["diagram"] = ci.change_diagram(base_model, f.model(), res["failing"])
+            res["diagram"] = ci.change_diagram(base_model, f.model(), res["failing"],
+                                                 (res.get("changed") or {}).get("components") or ())
             if a.diagram_dir and base_model is None:
                 notes.append("no diagrams: --diagram-dir needs --base or --base-model")
             elif a.diagram_dir:

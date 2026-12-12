@@ -261,7 +261,7 @@ class CommandTest(TempProject):
                                    "--diagram-dir", str(out))
         self.assertIn(code, (0, 1), err)
         text = summary.read_text()
-        self.assertIn("### Dependencies changed", text)
+        self.assertIn("### Dependencies", text)
         block = text.split("```mermaid\n", 1)[1].split("```", 1)[0]
         self.assertIn("==>", block)
         self.assertIn("requests", block)       # external dependencies count in a PR
@@ -296,6 +296,14 @@ class ChangeDiagramTest(unittest.TestCase):
         same = ci.change_diagram(OLD, OLD, [])
         self.assertEqual(same, {"same": True})
         self.assertIn("are the same as on the base", "\n".join(ci.diagram_section(same)))
+        # Nothing changed, but the PR touched store: store and its dependencies.
+        d = ci.change_diagram(OLD, OLD, [], touched=["store"])
+        self.assertEqual(set(d["graph"].nodes), {"api", "store", "util"})
+        self.assertIn("No dependency between components changed", "\n".join(ci.diagram_section(d)))
+        self.assertEqual(ci.change_diagram(OLD, OLD, [], touched=["gone"]), {"same": True})
+        # Too much context: the neighbours of touched are left out first.
+        g, keep = diagram.changed(OLD, OLD, touched=["store"], fits=lambda g: len(g.nodes) <= 1)
+        self.assertEqual(keep, {"store"})
         self.assertEqual(ci.diagram_json(same), {"same": True})
         self.assertIsNone(ci.change_diagram(None, OLD, []))
 
