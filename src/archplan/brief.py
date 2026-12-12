@@ -23,7 +23,7 @@ from collections import defaultdict
 from .findings import (EXAMPLES, Findings, comp_name, cycle_findings, graph, layer_findings,
                        policy_findings, sccs)
 from .handover import lock
-from .model import edited
+from .model import edited, pin
 from .project import Project, append_ignore, etag, read_json, write_json
 from .store import JsonStore, NotFound, Store, find, stamp, who_next
 from .suggestions import Suggestions
@@ -534,7 +534,7 @@ def propose_refactor(p: Project, title, rationale, ops, fixes=None, opportunity=
     if not before:
         raise ValueError("no model yet; run the export first (refresh_model)")
     v = verify(p, ops, fixes, before)  # raises ValueError when an op does not apply
-    sg = Suggestions(p.dir).create(ops, title, thread, kind="refactor", title=title, rationale=rationale,
+    sg = Suggestions(p.dir).create(pin(before, ops), title, thread, kind="refactor", title=title, rationale=rationale,
                                    fixes=fixes, verified=v, effort=effort, risk=risk, opportunity=opportunity)
     return sg
 
