@@ -151,6 +151,7 @@ EDIT_OPS = {
            "With expect (null: absent), the op conflicts when the item differs from it",
     "remove": "{op, item, expect?}: remove one item (keys as for put)",
 }
+OPS_MAX = 20000  # ops in one edit
 CONCEPT_KINDS = ("domain", "vendor", "technical")
 
 
@@ -254,8 +255,20 @@ def apply_edits(m: dict, ops: list) -> list:
         if tid not in types:
             raise ValueError(f"no type {tid!r}")
 
-    for op in ops:
+    if len(ops) > OPS_MAX:
+        raise ValueError(f"at most {OPS_MAX} ops at once")
+    i = 0
+    while i < len(ops):
+        op, i = ops[i], i + 1
         o = op.get("op")
+        if o in ("put", "remove"):
+            # a run of item ops applies as one batch, so its dependency index is built once
+            j = i
+            while j < len(ops) and isinstance(ops[j], dict) and ops[j].get("op") in ("put", "remove"):
+                j += 1
+            out += targetops.apply(m, ops[i - 1:j])
+            i = j
+            continue
         if o == "add_component":
             cid = op["id"]
             if cid in comps:
@@ -312,8 +325,6 @@ def apply_edits(m: dict, ops: list) -> list:
             out.append(f"removed dependency {op['from']} -> {op['to']}")
         elif o in ("add_concept", "set_concept", "remove_concept", "set_glossary"):
             out.append(vocab_edit(m, op))
-        elif o in ("put", "remove"):
-            out += targetops.apply(m, [op])
         else:
             raise ValueError(f"unknown op {o!r}; known: {', '.join(EDIT_OPS)}")
     return out

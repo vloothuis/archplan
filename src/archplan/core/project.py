@@ -339,12 +339,12 @@ class Project:
         it (the editor's intent)."""
         with self.target_lock():
             first = not self.target_path.exists()
+            if first and base_etag is None:
+                base_etag = etag(self.model_path)  # before the read, so a newer export is not taken as the base
             m = read_json(self.target_path) if not first else read_json(self.model_path)
             if not m:
                 raise ValueError("no model yet; run the export first (refresh_model)")
             out = fn(m)
-            if first and base_etag is None:
-                base_etag = etag(self.model_path)
             from .modelformat import dumps
             from .safeio import read_bytes
             try:

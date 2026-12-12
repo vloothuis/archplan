@@ -27,6 +27,7 @@ from .suggestions import Suggestions, pick, preview
 
 FINDING_ACTIONS = {"dismiss": "dismissed", "accept": "accepted", "reopen": "new", "discuss": None}
 TARGET_OPS_MAX = 20000  # item ops in one editor request; a rebase onto a new export sends many
+CONFLICTS_SHOWN = 100  # item keys a 409 lists
 LONG_POLL = 25.0  # seconds the editor's request for changes may wait
 STATIC = Path(str(resources.files("archplan") / "static"))
 
@@ -102,10 +103,15 @@ def make_handler(p: Project, store: Store):
             self.wfile.write(body)
 
         def body(self):
-            n = int(self.headers.get("Content-Length") or 0)
-            if n > MAX_JSON:
+            n = self.headers.get("Content-Length") or "0"
+            if not n.isdigit():
+                raise ValueError("bad Content-Length")
+            if int(n) > MAX_JSON:
                 raise ValueError(f"request body larger than {MAX_JSON >> 20} MB")
-            return json.loads(self.rfile.read(n) or b"null")
+            try:
+                return json.loads(self.rfile.read(int(n)) or b"null")
+            except RecursionError:
+                raise ValueError("request body nested too deeply") from None
 
         def local_origin(self) -> bool:
             """Refuse writes from other sites' pages (a browser on this machine
@@ -342,7 +348,8 @@ def make_handler(p: Project, store: Store):
                     self.tick()
                     return self.send_json({"ok": True, "counts": n, **changes(p, store, agents)})
             except ItemConflict as e:
-                return self.send_json({"error": str(e), "conflicts": e.items,
+                return self.send_json({"error": str(e), "conflicts": e.items[:CONFLICTS_SHOWN],
+                                       "conflict_count": len(e.items),
                                        "target_rev": p.state().get("target_rev", 0)}, HTTPStatus.CONFLICT)
             except UntrustedExport as e:
                 return self.send_json({"error": str(e)}, HTTPStatus.FORBIDDEN)
@@ -398,6 +405,8 @@ def target_ops(p: Project, b: dict) -> dict:
     """Apply the editor's item ops (put and remove, see core/targetops) to the
     target as it is on disk. All apply or none; an op whose expected item
     changed meanwhile raises ItemConflict."""
+    if not isinstance(b, dict):
+        raise ValueError("the body must be an object")
     ops = b.get("ops")
     if not isinstance(ops, list) or len(ops) > TARGET_OPS_MAX:
         raise ValueError(f"ops must be a list of at most {TARGET_OPS_MAX} ops")

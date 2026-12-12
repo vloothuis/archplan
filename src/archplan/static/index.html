@@ -920,7 +920,9 @@ async function sendTarget() {
       applyOps(srv.raw, ops); srv.m = parsed(srv.raw).m; srv.intent = sentIntent; srv.isModel = false;
       if (d.target_rev > since + 1) reloadAfter = true;  // someone else saved in between
       known.targetRev = Math.max(known.targetRev, d.target_rev);
-    } else if (r.status === 409) { drop = new Set(d.conflicts || []); }
+    } else if (r.status === 409) {  // the server lists at most 100 items: beyond that, drop the whole batch
+      drop = new Set(d.conflict_count > (d.conflicts || []).length ? ops.map(o => o.item) : d.conflicts || []);
+    }
     else toast(`The target was not saved: ${d.error || r.status}`);
   } catch { /* offline: the next edit sends these items again */ }
   sending = false;

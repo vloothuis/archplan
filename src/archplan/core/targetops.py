@@ -49,6 +49,8 @@ def parse_key(key) -> tuple:
     """(kind, rest) for a valid key; ValueError otherwise."""
     if not isinstance(key, str) or not key or len(key) > KEY_MAX:
         raise ValueError("item must be a non-empty string of at most 1024 characters")
+    if any(ord(c) < 32 or 127 <= ord(c) < 160 or c in "\u2028\u2029" for c in key):
+        raise ValueError("item must not contain control characters or line separators")
     if key in WHOLE:
         return key, ""
     kind, sep, rest = key.partition(":")
@@ -186,7 +188,7 @@ def _apply(m: dict, ops: list) -> list:
     for d in deps:
         k = (d.get("from"), d.get("to")) if isinstance(d, dict) else None
         (dups.append(d) if k is None or k in edges else edges.__setitem__(k, d))
-    touched = False
+    touched, seen = False, {}  # seen: the canonical form of the current item, by key
     for op in ops:
         if not isinstance(op, dict) or op.get("op") not in ("put", "remove"):
             raise ValueError("an item op is {op: put or remove, item, value?, expect?}")
@@ -196,9 +198,12 @@ def _apply(m: dict, ops: list) -> list:
         cur = edges.get(ek, MISSING) if ek else get(m, key)
         if "expect" in op:
             want = MISSING if op["expect"] is None else op["expect"]
-            if (cur is MISSING) != (want is MISSING) or (cur is not MISSING and canonical(cur) != canonical(want)):
+            if cur is not MISSING and key not in seen:
+                seen[key] = canonical(cur)  # once per item: repeating an op must not repeat the work
+            if (cur is MISSING) != (want is MISSING) or (cur is not MISSING and seen[key] != canonical(want)):
                 conflicts.append(key)
                 continue
+        seen.pop(key, None)
         if op["op"] == "remove":
             if cur is MISSING and "expect" not in op:
                 raise ValueError(f"no item {key}")

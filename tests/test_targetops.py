@@ -180,6 +180,26 @@ class TargetOpsTest(unittest.TestCase):
         self.assertTrue(all(d["weight"] == 2 for d in t["dependencies"] if not d["from"].startswith("x")))
         self.assertEqual(t["dependencies"][0]["evidence"], ["a b"])  # stored as JSON data, never executed
 
+    def test_repeated_ops_on_a_large_item_are_fast(self):
+        import time
+        m = copy.deepcopy(MODEL)
+        big = {**m["types"]["t1"], "fields": [{"name": f"f{i}", "type": "str"} for i in range(100000)]}
+        m["types"]["t1"] = big
+        self.p.model_path.write_text(json.dumps(m))
+        small = MODEL["types"]["t1"]
+        t0 = time.monotonic()
+        with self.assertRaises(targetops.ItemConflict):
+            self.editor([put("type:t1", small, small)] * 2000)
+        self.assertLess(time.monotonic() - t0, 20)
+
+    def test_item_keys_without_control_characters(self):
+        for key in ("comp:a b", "comp:a\u0085b", "comp:a\nb", "comp:a\x1b[31m", "type:\x00"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.editor([put(key, {"name": "x"}, None)])
+        # Shell and markdown metacharacters are plain data in a key.
+        self.editor([put("comp:a;$(rm -rf)`*[x](y)", {"name": "x"}, None)])
+        self.assertIn("a;$(rm -rf)`*[x](y)", self.target()["components"])
+
     def test_parallel_writers_lose_nothing(self):
         errors = []
 
@@ -231,13 +251,29 @@ class TargetOpsTest(unittest.TestCase):
                           {"Content-Type": "application/json", **headers})
                 self.assertEqual(c.getresponse().status, 403)
                 c.close()
-            # A body larger than the cap is refused before it is read.
-            c = http.client.HTTPConnection(host, int(port), timeout=10)
-            c.putrequest("POST", "/api/target/ops")
-            c.putheader("Content-Length", str(300 << 20))
-            c.endheaders()
-            self.assertEqual(c.getresponse().status, 400)
-            c.close()
+            # A body larger than the cap, or of a length that is not a number, is refused before it is read.
+            for n in (str(300 << 20), "-1", "1e3", "x"):
+                c = http.client.HTTPConnection(host, int(port), timeout=10)
+                c.putrequest("POST", "/api/target/ops")
+                c.putheader("Content-Length", n)
+                c.endheaders()
+                self.assertEqual(c.getresponse().status, 400, n)
+                c.close()
+            # Bodies of the wrong type, and nesting deeper than the parser allows.
+            for raw in (b"[1]", b'"x"', b"[" * 200000 + b"]" * 200000):
+                c = http.client.HTTPConnection(host, int(port), timeout=30)
+                c.request("POST", "/api/target/ops", raw, {"Content-Type": "application/json"})
+                self.assertEqual(c.getresponse().status, 400, raw[:5])
+                c.close()
+            # A stale suggestion: accepting it answers 409.
+            sg = propose(self.p, [{"op": "set_doc", "type": "t3", "doc": "agent"}])
+            self.editor([{"op": "remove", "item": "type:t3", "expect": MODEL["types"]["t3"]}])
+            self.assertEqual(call(url, f"/api/suggestions/{sg['suggestion']}/accept", "POST", {})[0], 409)
+            # A 409 lists at most 100 items.
+            ops = [{"op": "remove", "item": f"comp:c{i}", "expect": {"name": "x"}} for i in range(20000)]
+            st, d = call(url, "/api/target/ops", "POST", {"ops": ops})
+            self.assertEqual((st, len(d["conflicts"]), d["conflict_count"]), (409, 100, 20000))
+            self.assertLess(len(json.dumps(d)), 10000)
         finally:
             srv.shutdown()
             srv.server_close()
