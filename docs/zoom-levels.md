@@ -56,14 +56,20 @@ has.
   numbers. Marked lines are highlighted; the line you came for is scrolled
   into view.
 - You reach it from: the type page (the 📍 file line), the dependency page
-  (each evidence site), the file page and finding evidence.
+  (each evidence site), the file list on a component page, and findings.
+  A finding card links up to 4 files its evidence names (as `path`,
+  `path:line`, or an object with `file` and `line`), its thread up to 20.
+  Only files the as-is model knows get a link.
 - Each line has a comment button in the gutter. A thread on a line has the
   anchor `file:<path>#L<line>`; the existing `file:<path>` anchor stays for
   a whole file. A thread on a renamed or deleted file keeps its anchor and
   shows the path as plain text.
 - Code is set with `textContent`; paths travel in `data-` attributes.
-- An **Open in editor** link uses `vscode://file/<base>/<path>:<line>`,
-  where `<base>` is `model_base`, each segment URI-encoded.
+- An **Open in editor** link opens the file at the line in VS Code
+  (`vscode://file/<base>/<path>:<line>`), Cursor, Zed or a JetBrains IDE
+  (`idea://open?file=...&line=...`), or is left out. `<base>` is
+  `model_base`; each path segment is URI-encoded. The choice is kept in
+  `localStorage` as `archplan.editor`.
 - The breadcrumb shows where you came from, for example
   `Overview › order › OrderService › service.go:61`.
 
@@ -90,6 +96,10 @@ checks as the server. `open_thread` accepts the anchor.
   Diff mode a group or edge counts as changed when any member changed, and
   shows in amber. An edge that holds dependencies the policy forbids is red
   and says how many.
+- **+ open** on a group (or *Open in place* on its page) shows its
+  components inside a frame, while the other groups stay boxes. Edges then
+  run to the components of open groups. Double-clicking a component there
+  opens its types.
 - Double-clicking a group opens the Components view focused on its members.
   The breadcrumb then reads `Overview › <group>`.
 - Groups take no comments; comment on a component instead.
