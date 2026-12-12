@@ -15,6 +15,10 @@
   archplan provenance [--limit N] [--json]
                                  which edges between components the code shows, which the traces show,
                                  and which components no trace reaches
+  archplan dfd [--json]          the data flow diagram: processes, stores, outside parties, flows and the
+                                 trust boundaries they cross
+  archplan boundaries [list|confirm ID|reject ID|remove ID]
+                                 trust boundaries and trusted hops in .archplan/boundaries.json
   archplan profile [infer|show|list|use NAME]  the architecture profile: roles, rules and where the code breaks them
   archplan check [--format github] [--tighten]  new findings (cycles, rule breaks, ...) and the ratchet;
                                  exit 1 when there are new findings or a ratchet metric got worse
@@ -399,6 +403,37 @@ def cmd_blast(a):
             die(str(e))
     rep = blast.report(ctx, files, a.limit)
     print(json.dumps(rep, indent=2, ensure_ascii=False) if a.json else blast.text(rep))
+
+
+def cmd_dfd(a):
+    from . import dfd
+    try:
+        d = dfd.for_project(project(a))
+    except ProjectError as e:
+        die(str(e))
+    print(json.dumps(d, indent=2, ensure_ascii=False) if a.json else dfd.text(d))
+
+
+def cmd_boundaries(a):
+    from . import boundaries, dfd
+    from .store import NotFound
+    p = project(a)
+    store = boundaries.Boundaries(p.dir)
+    try:
+        if a.action == "confirm":
+            e = dfd.confirm(p, a.id or die("confirm needs an entry id"))
+            return print(f"Confirmed {e['id']} for {len(e['confirmed_flows'])} flow(s).")
+        if a.action in ("reject", "remove"):
+            e = store.get(a.id or die(f"{a.action} needs an entry id"))
+            if a.action == "reject" and e["status"] != "proposed":
+                die(f"{e['id']} is confirmed; use remove")
+            store.remove(e["id"])
+            return print(f"Removed {e['id']}.")
+    except (NotFound, boundaries.BoundaryError, ProjectError) as e:
+        die(str(e).strip("'\""))
+    entries, warnings = store.entries()
+    print(json.dumps({"entries": entries, "warnings": warnings}, indent=2, ensure_ascii=False) if a.json
+          else dfd.entries_text(entries, warnings))
 
 
 def cmd_provenance(a):
@@ -1058,6 +1093,14 @@ def main(argv=None):
     s.add_argument("files", nargs="*", help="changed files: show the entry points they touch")
     s.add_argument("--diff", metavar="REF", help="the files changed since the merge base with REF, such as develop")
     s.add_argument("--limit", type=int, default=20)
+    s.add_argument("--json", action="store_true")
+    s = add("dfd", cmd_dfd, "the data flow diagram: processes, data stores, outside parties, flows and the trust "
+                            "boundaries they cross")
+    s.add_argument("--json", action="store_true", help="the diagram as JSON")
+    s = add("boundaries", cmd_boundaries, "trust boundary entries in .archplan/boundaries.json: list, confirm "
+                                          "or reject one")
+    s.add_argument("action", nargs="?", choices=["list", "confirm", "reject", "remove"], default="list")
+    s.add_argument("id", nargs="?", help="an entry id")
     s.add_argument("--json", action="store_true")
     s = add("exporters", cmd_exporters, "list the exporters, which match this repository and which are installed")
     s.add_argument("root", nargs="?", help="repository root (default: the project root, or .)")

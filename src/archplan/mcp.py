@@ -95,7 +95,8 @@ TOOLS = [
                     "its input as sql, shell, path, html, url, code or deserialize (function.interprets), one "
                     "that brings in outside input other than a request, such as a webhook body "
                     "(function.source: true), one that assumes its caller checked the input "
-                    "(function.trusts: true), or whether an entry point "
+                    "(function.trusts: true), the trust boundary a function's data flows cross (function.boundary: "
+                    "a boundary id from get_dfd; it only names the boundary), or whether an entry point "
                     "needs an authenticated caller (entrypoint.auth: required), also a check of what that caller may "
                     "do (authz), or neither (none, with a reason). "
                     "The project's annotator writes them in its own form (marker comments by default) in a "
@@ -112,11 +113,11 @@ TOOLS = [
                                                          "signatures or types, or <file>:<name>"}},
                  "required": ["kind", "id"]},
              "key": {"type": "string", "enum": ["zone", "gateway", "gated_by", "guard", "sink", "validates",
-                                                "interprets", "source", "trusts", "auth"]},
+                                                "interprets", "source", "trusts", "boundary", "auth"]},
              "value": {"description": "zone: an id such as internal; gateway and gated_by: a list of component ids; "
                                       "guard: true, authn or authz; sink: write or read; validates: true or a "
                                       "kind; interprets: sql, shell, path, html, url, code or deserialize; "
-                                      "source and trusts: true; auth: required, authz or none"},
+                                      "source and trusts: true; boundary: a boundary id; auth: required, authz or none"},
              "reason": {"type": "string"}},
              "required": ["op", "target", "key"]}},
          "apply": {"type": "boolean", "default": False}},
@@ -250,6 +251,30 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {
          "profile": {"type": "object"}, "note": {"type": "string", "description": "what you changed and why"}},
          "required": ["profile"]}},
+    {"name": "get_dfd",
+     "description": "The data flow diagram skeleton for a threat model: processes (deployable units from "
+                    "Procfile, Dockerfile, compose, mix releases, manage.py, pyproject scripts, package.json, Go "
+                    "mains, each with its components and entry points), data stores, outside parties, and flows "
+                    "with the data they carry. Each flow has a boundary: declared (a confirmed entry or a "
+                    "boundary= marker), trusted (a confirmed trusted entry), colocated, or undeclared (worst "
+                    "case: an untrusted network). entries lists the boundary entries of .archplan/boundaries.json. "
+                    "Use it to draft boundaries with propose_boundaries; security.boundary_flow findings list "
+                    "the flows that cross one without authentication, encryption or validation.",
+     "inputSchema": {"type": "object", "properties": {
+         "flows": {"type": "integer", "default": 200, "maximum": 2000, "description": "flows returned at most"}}}},
+    {"name": "propose_boundaries",
+     "description": "Propose trust boundaries or trusted hops for the human to confirm in the editor's Data flow "
+                    "tab. Until then they change nothing: an unconfirmed hop stays worst case. Entries with the "
+                    "id of a confirmed entry are refused. entries: [{id (lower case, digits, _ . -), kind: "
+                    "boundary | trusted, name, flows: [{from, to}] (node ids from get_dfd, or globs such as "
+                    "process:*), description (what separates the two sides), context (where it is, who runs it), "
+                    "assumptions: [sentences the boundary relies on], controls: [{kind: authentication | "
+                    "encryption | validation, text}]}]. A trusted hop needs a description or assumptions saying "
+                    "why. Ground every assumption in what you saw (config, code, docs) and say so.",
+     "inputSchema": {"type": "object", "properties": {
+         "entries": {"type": "array", "items": {"type": "object"}}, "note": {"type": "string"},
+         "thread": {"type": "string", "description": "the thread this answers"}},
+         "required": ["entries"]}},
     {"name": "get_handover",
      "description": "The planned refactors the human sent you to implement, in order: per refactor its thread, "
                     "title, summary, state, anchor, the items it mentions and a digest of the discussion; plus the "
@@ -421,6 +446,28 @@ class Agent:
         prof = a.save({**profile, "note": note or profile.get("note", "")}, "proposed")
         return {"saved": True, "status": prof["status"],
                 "summary": architecture.summary(a.state(), 3)}
+
+    def get_dfd(self, flows=200):
+        from . import dfd
+        d = dfd.for_project(self.p)
+        n = max(0, min(int(flows), 2000))
+        return {**d, "flows": d["flows"][:n], "shown": min(n, len(d["flows"])), "of": len(d["flows"])}
+
+    def propose_boundaries(self, entries, note="", thread=None):
+        from . import dfd
+        from .boundaries import Boundaries
+        if thread:
+            find(self.store.read(), thread)
+        saved = Boundaries(self.p.dir).propose(entries, note, "agent")
+        d = dfd.for_project(self.p)
+        out = [{"id": e["id"], "kind": e["kind"], "matches": dfd.matched(d, e)[:50]} for e in saved]
+        if thread:
+            self.store.reply(thread, f"I proposed {len(saved)} boundary entr{'y' if len(saved) == 1 else 'ies'} "
+                             f"({', '.join(e['id'] for e in saved)}). Confirm or reject them in the Data flow tab.",
+                             "agent")
+        return {"proposed": out, "unmatched": [e["id"] for e in out if not e["matches"]],
+                "message": "The human confirms or rejects them in the editor's Data flow tab. Until then every "
+                           "flow stays worst case."}
 
     def get_findings(self, group=None, state="new", limit=30, ids=None, detail=False):
         from .findings import Findings, compact
@@ -600,6 +647,8 @@ ACTIVITY = {
     "get_findings": "Reading the findings",
     "get_vocabulary_candidates": "Reading vocabulary candidates",
     "propose_glossary": "Proposed glossaries",
+    "get_dfd": "Reading the data flow diagram",
+    "propose_boundaries": "Proposed trust boundaries",
     "get_refactor_brief": "Reading the refactor brief",
     "propose_refactor": "Proposed a refactor: {title}",
     "label_finding": "Labelled finding {id}: {label}",
@@ -608,7 +657,7 @@ ACTIVITY = {
 }
 DONE = {"refresh_model": "Re-exported the model"}  # long calls: a second entry when they finish
 AFTER = ("reply", "open_thread", "edit_target", "propose_batches", "set_refactor_state", "update_profile",
-         "label_finding", "propose_glossary", "propose_refactor", "annotate")  # recorded only when they succeed
+         "label_finding", "propose_glossary", "propose_refactor", "annotate", "propose_boundaries")  # recorded only when they succeed
 
 
 def record(p: Project, store: Store, tool: str, args: dict, done: bool = False) -> None:

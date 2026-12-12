@@ -11,7 +11,9 @@ attributes and other comments allowed in between:
 or `sink=read` function.sink, `auth=required|authz|none` entrypoint.auth.
 `validates` (or `validates=sql` and the other INPUTS), `interprets=sql`,
 `source` and `trusts` declare the input checks: function.validates,
-function.interprets, function.source and function.trusts. A
+function.interprets, function.source and function.trusts.
+`boundary=<id>` declares function.boundary: the trust boundary the flows of
+the function cross (see boundaries.py); it names a boundary, never trusts a hop. A
 component's zone is the `zone:` line in the front matter of the GLOSSARY.md
 in its folder, its gateways the `gateway:` line (`gateway: [a, b]`), and the
 components that wrap it at wiring the `gated_by:` line (`gated_by: [a]`).
@@ -56,7 +58,9 @@ INPUTS = ("sql", "shell", "path", "html", "url", "code", "deserialize")
 # The marker word of each key that marker comments hold.
 WORDS = {"function.guard": "guard", "function.sink": "sink", "function.validates": "validates",
          "function.interprets": "interprets", "function.source": "source", "function.trusts": "trusts",
-         "entrypoint.auth": "auth"}
+         "function.boundary": "boundary", "entrypoint.auth": "auth"}
+# A trust boundary id, as in .archplan/boundaries.json (see boundaries.py).
+BOUNDARY = re.compile(r"[a-z0-9][a-z0-9_.-]{0,59}")
 NOT_NAMES = frozenset("if for while switch return catch elif else when case unless until match new".split())
 STATEMENTS = frozenset("return await yield throw raise new else elif if for while do case when not and or in is "
                        "print puts assert del go defer".split())
@@ -154,6 +158,8 @@ def parse_marker(body: str) -> tuple:
             keys["function.interprets"] = v
         elif k in ("source", "trusts") and v is None:
             keys[f"function.{k}"] = True
+        elif k == "boundary" and v and BOUNDARY.fullmatch(v):
+            keys["function.boundary"] = v
         elif k == "auth" and v in AUTH:
             keys["entrypoint.auth"] = v
         elif k == "reason" and v:
