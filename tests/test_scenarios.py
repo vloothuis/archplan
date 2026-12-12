@@ -91,11 +91,51 @@ class ScenarioTest(unittest.TestCase):
         self.assertIn("GET /orders/{id}", [i["name"] for i in web["entry"]["items"]])
         self.assertEqual(web["entry"]["values"], ["required", "none"])
         self.assertNotIn("nowhere", c)
+        # hostile values from the model: a line that is not a number is dropped
+        m["routes"] = [{"method": "GET", "pattern": "/x", "file": "internal/web/x.go", "line": "1<img src=x onerror=alert(1)>"}]
+        items = {x["kind"]: x for x in scenarios(Ctx(m))["concerns"]["web"]}["entry"]["items"]
+        self.assertEqual([i["line"] for i in items if i["name"] == "GET /x"], [None])
 
     def test_long_sequences_are_not_judged(self):
         m = model()
         m["sequences"]["get-order"]["messages"] *= 1000
         self.assertNotIn("get-order", verdicts(m))
+
+
+class ScenarioRouteTest(unittest.TestCase):
+    def test_route(self):
+        import json
+        import tempfile
+        import urllib.error
+        import urllib.request
+        from archplan import project
+        from test_archplan import call, serve_in_thread
+        with tempfile.TemporaryDirectory() as d:
+            p = project.init(Path(d))
+            m = dict(model(), format="archmodel/1", source={"repo": "t", "languages": ["go"]})
+            p.model_path.write_text(json.dumps(m))
+            srv, url = serve_in_thread(project.Project(Path(d)))
+            try:
+                st, body = call(url, "/api/scenarios")
+                self.assertEqual(st, 200)
+                self.assertEqual(body["sequences"]["get-order"]["requests"][0]["verdict"], "allowed")
+                self.assertIn("web", body["concerns"])
+                etag = body["model_etag"]
+                # a changed model is judged again
+                m["sequences"]["get-order"]["title"] = "gets an order (failed)"
+                p.model_path.write_text(json.dumps(m))
+                st, body = call(url, "/api/scenarios")
+                self.assertNotEqual(body["model_etag"], etag)
+                self.assertEqual(body["sequences"]["get-order"]["requests"][0]["verdict"], "failed")
+                # another site that rebinds its name to this machine is refused
+                req = urllib.request.Request(url + "/api/scenarios", headers={"Host": "evil.example:80"})
+                with self.assertRaises(urllib.error.HTTPError) as e:
+                    urllib.request.urlopen(req, timeout=5)
+                self.assertEqual(e.exception.code, 403)
+                e.exception.close()
+            finally:
+                srv.shutdown()
+                srv.server_close()
 
 
 if __name__ == "__main__":

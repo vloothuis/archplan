@@ -204,3 +204,13 @@ text above where the two differ.
   does not escape `'`); at most 2000 messages per sequence are judged; the
   analysis runs under `arch_lock`, because the security helpers keep
   module-level caches.
+- **Measured cost.** 50 sequences of 2000 calls against 60 declared
+  functions take about 12 s on a laptop, once per model version. Real
+  exports cap a sequence at 400 calls, so this is far above normal. While it
+  runs it holds `arch_lock`, so findings wait. This is a residual risk for
+  extreme models, not a bound.
+- **Model values are not trusted in the page.** The server drops line
+  numbers that are not integers and cuts names and files to 200 and 300
+  characters. The page shows a line number only when it is an integer,
+  and ignores verdicts and sticker kinds it does not know.
+

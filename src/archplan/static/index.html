@@ -4752,20 +4752,20 @@ const STK = {
 };
 const STK_URI = Object.fromEntries(Object.entries(STK).map(([k, [, c, s]]) => [k, 'data:image/svg+xml;utf8,' + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 14 14"><g fill="${c}" stroke="#1f2937" stroke-width="1.1" stroke-linejoin="round">${s}</g></svg>`)]));
-const stkImg = (k, n = 12) => STK[k] ? `<img class="stk" src="${STK_URI[k]}" width="${n}" height="${n}" alt="${esc(STK[k][0])}">` : '';
-const stkOf = id => showStk && SCN?.concerns?.[id] ? SCN.concerns[id].map(c => c.kind).filter(k => STK[k]) : [];
+const stkImg = (k, n = 12) => Object.hasOwn(STK, k) ? `<img class="stk" src="${STK_URI[k]}" width="${n}" height="${n}" alt="${esc(STK[k][0])}">` : '';
+const stkOf = id => showStk && Array.isArray(SCN?.concerns?.[id]) ? SCN.concerns[id].map(c => c.kind).filter(k => Object.hasOwn(STK, k)) : [];
 const STK_SZ = 14, STK_GAP = 4, CMP_W = 184;
 const stkX = n => { const k = n.data('stk'), w = k.length * (STK_SZ + STK_GAP) - STK_GAP; return k.map((_, i) => (CMP_W - w) / 2 + i * (STK_SZ + STK_GAP)); };
 function concernsHTML(id) {
   const cs = SCN?.concerns?.[id];
   if (!cs?.length) return '';
-  const it = x => `${esc(x.name)}${x.value != null && x.value !== true ? ` <span class="mute">${esc(String(x.value))}</span>` : ''}${x.file ? ` <span class="mute mono">${esc(x.file)}${x.line ? ':' + x.line : ''}</span>` : ''}`;
+  const it = x => `${esc(x.name)}${x.value != null && x.value !== true ? ` <span class="mute">${esc(String(x.value))}</span>` : ''}${x.file ? ` <span class="mute mono">${esc(x.file)}${Number.isInteger(x.line) ? ':' + x.line : ''}</span>` : ''}`;
   return `<h4>Concerns</h4><ul class="members stkl">${cs.filter(c => STK[c.kind]).map(c => `<li><span>${stkImg(c.kind)} <b>${esc(STK[c.kind][0])}</b>${c.values.length ? ` <span class="mute">${esc(c.values.join(', '))}</span>` : ''}<br>${c.items.slice(0, 8).map(it).join('<br>')}${c.items.length > 8 ? `<br><span class="mute">${c.items.length - 8} more</span>` : ''}</span></li>`).join('')}</ul>`;
 }
 // The requests of a sequence: from the server, or one request for its entry.
 function seqRequests(sid) {
   const r = SCN?.sequences?.[sid]?.requests;
-  if (r?.length && asIs.sequences[sid]) return r;
+  if (r?.length && asIs.sequences[sid]) return r.map(x => VERD[x.verdict] ? x : {...x, verdict: null});
   const q = toBe.sequences[sid] || asIs.sequences[sid];
   return [{entry: q?.entry || '', verdict: null, first: 0, last: Infinity}];
 }

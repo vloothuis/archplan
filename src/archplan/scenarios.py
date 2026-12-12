@@ -26,7 +26,8 @@ from __future__ import annotations
 
 import re
 
-from .detectors.security_common import component_of, decls, guards, guards_off, short, target
+from .detectors.security_common import (call_file, called, component_of, decls, guards, guards_off, matches,
+                                        participant, short, target)
 from .detectors.security_unguarded_entry import guarded, hit, runs, turned_away
 from .detectors.security_untested_denial import PARAMS, refused, shows_refusal
 
@@ -43,6 +44,9 @@ def concerns(ctx) -> dict:
     def add(comp, kind, item):
         if not comp or comp not in ctx.components:
             return
+        item["line"] = item["line"] if isinstance(item.get("line"), int) and not isinstance(item["line"], bool) else None
+        item["name"] = str(item.get("name") or "")[:200]
+        item["file"] = str(item["file"])[:300] if isinstance(item.get("file"), str) else None
         c = found.setdefault(comp, {}).setdefault(kind, {"kind": kind, "values": [], "items": []})
         v = item.get("value")
         if v is not None and v is not True and str(v) not in c["values"]:
@@ -96,7 +100,7 @@ def scenarios(ctx) -> dict:
     titles = re.compile(PARAMS["titles"], re.I)
     small = {sid: s for sid, s in seqs.items()
              if isinstance(s, dict) and len(s.get("messages") or []) <= MAX_MESSAGES}
-    out, entries = {}, {}
+    out, entries, keys = {}, {}, {}
 
     class Small:  # runs() over the sequences small enough to judge
         def __init__(self, base):
@@ -128,18 +132,22 @@ def scenarios(ctx) -> dict:
             i = pos.get(id(m))
             if i is None:
                 continue
+            k = keys.get(id(m))
+            if k is None:  # what hit() computes per target, once per call
+                k = keys[id(m)] = (called(m), participant(ctx, m.get("to")), call_file(ctx, m))
+            on = lambda x: matches(x, *k)
             marks = []
-            if t and hit(ctx, t, m):
+            if t and on(t):
                 marks.append("entry")
             for g, lvl in levels:
-                if hit(ctx, g, m):
+                if on(g):
                     marks.append("guard:" + lvl)
                     break
             for sk, kind in sinks:
-                if hit(ctx, sk, m):
+                if on(sk):
                     marks.append("sink:" + (kind if kind in ("read", "write") else "read"))
                     break
-            if refused(m) and (("entry" in marks) or any(hit(ctx, g, m) for g in need)):
+            if refused(m) and ("entry" in marks or any(on(g) for g in need)):
                 marks.append("refused")
             if marks:
                 have = s["marks"].setdefault(str(i), [])
