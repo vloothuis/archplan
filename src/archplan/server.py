@@ -16,6 +16,7 @@ from urllib.parse import parse_qsl, unquote
 from . import __version__, brief, detectors, handover, hotspots, reload
 from .architecture import Architecture, ArchitectureError
 from .findings import Findings
+from .code import Code, CodeError
 from .vocab import Vocab
 from .project import MAX_JSON, Project, ProjectError, UntrustedExport, etag, read_json, write_atomic, write_json
 from .handover import Handovers
@@ -70,6 +71,7 @@ def make_handler(p: Project, store: Store):
     findings.arch = arch  # share the profile analysis cache
     vocab = Vocab(p)
     vocab_lock = threading.Lock()
+    code = Code(p)
     scen = {"key": None, "data": None}
 
     def scenario_data():
@@ -94,10 +96,13 @@ def make_handler(p: Project, store: Store):
             self.send_header("Cache-Control", "no-store")
             super().end_headers()
 
-        def send_json(self, obj, status=HTTPStatus.OK):
+        def send_json(self, obj, status=HTTPStatus.OK, private=False):
             body = json.dumps(obj, ensure_ascii=False).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
+            if private:  # source code: no other site may embed or sniff it
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -190,6 +195,11 @@ def make_handler(p: Project, store: Store):
                     draining = getattr(self.server, "draining", None) or threading.Event()
                     wait(lambda: "restart" if draining.is_set() else changes(p, store, agents)["key"], since, LONG_POLL)
                 return self.send_json({**store.read(), **changes(p, store, agents)})
+            if path == "/api/code":
+                try:
+                    return self.send_json(code.read(params.get("file", "")), private=True)
+                except CodeError as e:
+                    return self.send_json({"error": str(e)}, HTTPStatus(e.status), private=True)
             if path == "/api/activity":
                 return self.send_json(read_json(p.path("activity.json"), {}) or {})
             if path == "/api/handover":
