@@ -32,7 +32,7 @@ from pathlib import Path
 from . import markers
 from .core.project import ProjectError, command_hash, read_json, record_trust, write_model
 from .core.project import trust_state as project_trust_state
-from .core.safeio import read_file
+from .core.safeio import GIT_SAFE, read_file
 from .detectors.external import NotRun, run_json, safe_path, text_of
 
 KEYS = ("component.zone", "component.gateway", "component.gated_by", "function.guard", "function.sink",
@@ -376,7 +376,7 @@ def check_change(c) -> str | None:
 
 def git(cwd, *args, check=True, input=None) -> subprocess.CompletedProcess:
     # No hooks, and no line ending conversion: a patch must change only the lines a writer changed.
-    r = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.autocrlf=false", "-c", "core.safecrlf=false",
+    r = subprocess.run(["git", *GIT_SAFE, "-c", "core.autocrlf=false", "-c", "core.safecrlf=false",
                         "-C", str(cwd), *args], capture_output=True, input=input,
                        stdin=None if input is not None else subprocess.DEVNULL, timeout=300)
     if check and r.returncode != 0:

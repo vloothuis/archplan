@@ -24,6 +24,8 @@
                                  exit 1 when there are new findings or a ratchet metric got worse
   archplan ci [--base REF] [--summary PATH] [--sarif PATH]  check for a pull request: export, compare with
                                  the base, write a markdown summary and SARIF; exit codes as check
+  archplan diagram [--format c4|mermaid|svg|png] [--target|--diff] [-o PATH]
+                                 draw the model, the target or the difference as LikeC4, Mermaid, SVG or PNG
   archplan detectors [enable|disable|trust|run ID]  the checks behind the findings, and their settings
   archplan annotators [trust ID|read|write FILE [--apply]]  declarations in the code (zones, guards, auth):
                                  who reads and writes them, and changes to them as a patch
@@ -573,6 +575,13 @@ def cmd_ci(a):
             res["changed"] = {"files": files[:200], "components": sorted(comps)}
             if ctx.model.get("sequences"):
                 res["blast"] = blast.report(ctx, files, 10)
+        if not a.no_diagram:
+            res["diagram"] = ci.change_diagram(base_model, f.model(), res["failing"],
+                                                 (res.get("changed") or {}).get("components") or ())
+            if a.diagram_dir and base_model is None:
+                notes.append("no diagrams: --diagram-dir needs --base or --base-model")
+            elif a.diagram_dir:
+                notes += ci.write_diagrams(a.diagram_dir, base_model, f.model(), res["diagram"], p.root)
         target = read_json(p.target_path)
         if target:
             res["plan"] = {"head": ci.plan_gap(f.model(), target), "base": ci.plan_gap(base_model, target)}
@@ -589,7 +598,9 @@ def cmd_ci(a):
         ci.write_sarif(a.sarif, ci.sarif(shown_fs, ci.repo_paths(p, ctx.base), {x["id"] for x in res["failing"]}))
     if a.json:
         out = {**listing, "findings": [x for x in listing["findings"] if a.all or x["state"] == "new"],
-               **{k: v for k, v in res.items() if k not in ("failing", "counts")}}
+               **{k: v for k, v in res.items() if k not in ("failing", "counts", "diagram")}}
+        if res.get("diagram"):
+            out["diagram"] = ci.diagram_json(res["diagram"])
         print(json.dumps(out, indent=2, ensure_ascii=False))
     elif a.format == "github":
         text = "\n".join(x for x in (findings.github(listing, a.all), ratchet.github(rat)) if x)
@@ -607,6 +618,52 @@ def cmd_ci(a):
         for n in res["notes"]:
             print(f"note: {n}", file=sys.stderr)
     sys.exit(1 if failing or worse else 0)
+
+
+def cmd_diagram(a):
+    """Draw the as-is model, the target, or the difference between two models."""
+    from . import diagram
+    p = project(a)
+    fmt = diagram.format_of(a.output, a.format)
+    if fmt == "png" and not a.output:
+        die("--format png needs -o FILE")
+    if a.target and (a.diff or a.base_model):
+        die("use --target or --diff/--base-model, not both")
+    try:
+        model = read_json(p.model_path)
+        if model is None:
+            die("no model yet; run `archplan export`")
+        old, new, what = model, None, "model"
+        if a.target or a.diff:
+            target = read_json(p.target_path)
+            if target is None:
+                die("no target yet; edit one in the editor (`archplan up --open`)")
+            if a.target:
+                old, what = target, "target"
+            else:
+                new, what = target, "model -> target"
+        if a.base_model:
+            from .ci import read_model
+            old, new, what = read_model(a.base_model), new or model, "base -> " + ("target" if a.diff else "model")
+        g = diagram.build(old, new, focus=a.focus or (), depth=a.depth, collapse=a.collapse, external=a.external,
+                          title=f"{p.name}: {what}")
+        diagram.check_size(g, a.max_nodes)
+        if fmt == "png":
+            tool = diagram.png(diagram.svg(g), Path(a.output))
+            print(f"{a.output}: {len(g.nodes)} components, {len(g.edges)} dependencies (rasterized with {tool})",
+                  file=sys.stderr)
+            return
+        text = diagram.render(g, fmt)
+    except (diagram.DiagramError, ProjectError, OSError) as e:
+        die(str(e))
+    if a.output:
+        try:
+            diagram.write_text(a.output, text)
+        except (diagram.DiagramError, OSError) as e:
+            die(str(e))
+        print(f"{a.output}: {len(g.nodes)} components, {len(g.edges)} dependencies", file=sys.stderr)
+    else:
+        sys.stdout.write(text)
 
 
 def cmd_detectors(a):
@@ -1052,12 +1109,32 @@ def main(argv=None):
     s.add_argument("--summary", metavar="PATH", help="write a markdown summary here (default: append to "
                                                     "$GITHUB_STEP_SUMMARY when it is set)")
     s.add_argument("--sarif", metavar="PATH", help="write SARIF 2.1.0 for GitHub code scanning")
+    s.add_argument("--no-diagram", action="store_true", help="leave the diagram of changed dependencies out of "
+                                                             "the summary")
+    s.add_argument("--diagram-dir", metavar="DIR", help="also write before.svg, after.svg and diff.svg of the changed "
+                                                       "dependencies here, and PNG when a rasterizer is installed")
     s.add_argument("--format", choices=["text", "github"], default="text",
                    help="github: ::warning and ::error annotations for GitHub Actions")
     s.add_argument("--json", action="store_true", help="the result as JSON")
     s.add_argument("--all", action="store_true", help="also list findings that do not fail")
     s.add_argument("--min-weight", type=int, metavar="N", default=None,
                    help="leave out new findings that weigh less than N (0 to 100), as in check")
+    s = add("diagram", cmd_diagram, "draw the model, the target or the difference as LikeC4, Mermaid, SVG or PNG")
+    s.add_argument("--format", choices=["mermaid", "c4", "svg", "png"],
+                   help="default: from the extension of -o (.c4, .mmd, .svg, .png), else mermaid")
+    s.add_argument("--target", action="store_true", help="draw the target instead of the as-is model")
+    s.add_argument("--diff", action="store_true",
+                   help="draw what the target changes: added, removed and renamed components and dependencies")
+    s.add_argument("--base-model", metavar="PATH",
+                   help="draw what changed from this model file to the as-is model (or to the target with --diff)")
+    s.add_argument("--focus", action="append", metavar="ID",
+                   help="only this component (an id, name or glob such as 'api.*') and its neighbours; repeatable")
+    s.add_argument("--depth", type=int, default=1, metavar="N", help="neighbours up to N steps from --focus (default: 1)")
+    s.add_argument("--collapse", action="store_true", help="fold nested components into their top-level component")
+    s.add_argument("--external", action="store_true", help="include external (third-party) components")
+    s.add_argument("--max-nodes", type=int, default=150, metavar="N",
+                   help="fail above N components rather than draw an unreadable diagram (default: 150)")
+    s.add_argument("-o", "--output", metavar="PATH", help="write here (default: standard output)")
     s = add("detectors", cmd_detectors, "list the detectors; enable, disable, trust or run one")
     s.add_argument("action", nargs="?", choices=["list", "enable", "disable", "trust", "run"], default="list")
     s.add_argument("id", nargs="?", help="a detector id, such as concepts.data_clump")
