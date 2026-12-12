@@ -34,7 +34,7 @@ import subprocess
 import tokenize
 from pathlib import Path
 
-from .core.safeio import inside, model_base, prefix_of, read_file
+from .core.safeio import GIT_SAFE, inside, model_base, prefix_of, read_file
 from .core.vocab import GLOSSARY, _flow, _scalar
 
 MAX_FILE = 1 << 20
@@ -122,7 +122,7 @@ def list_files(root: Path, exclude=None) -> list:
     does not ignore, else a walk. exclude is a core.exclude.Exclude."""
     out = None
     try:
-        r = subprocess.run(["git", "-C", str(root), "ls-files", "-co", "--exclude-standard", "-z"],
+        r = subprocess.run(["git", *GIT_SAFE, "-C", str(root), "ls-files", "-co", "--exclude-standard", "-z"],
                            capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
         if r.returncode == 0:
             out = [x for x in r.stdout.decode("utf-8", "replace").split("\0") if x]
