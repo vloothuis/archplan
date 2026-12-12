@@ -129,13 +129,19 @@ class OutlineLayoutTest(unittest.TestCase):
         got = self.run_js("""(() => {
             const comps = [...Array(3000)].map((_, i) => ({id: 'c' + i, name: 'c' + i, path: 'p/c' + i}));
             const deps = [];
-            for (let i = 0; i < 20000; i++) { const a = (i * 7919) % 3000, b = (i * 104729 + 13) % 3000; deps.push({from: 'c' + a, to: 'c' + b, key: a + '->' + b}); }
+            // distinct pairs, each spanning half the rows, so the lanes overlap a lot
+            for (let i = 0; i < 20000; i++) { const a = i % 3000, b = (a + 1000 + Math.floor(i / 3000) * 150) % 3000; deps.push({from: 'c' + a, to: 'c' + b, key: a + '->' + b}); }
             const t = Date.now(), L = outlineLayout(comps, deps, []);
-            return [Date.now() - t, L.rows.length, L.lanes <= L.links.length]; })()""")
-        ms, rows, ok = got
+            return [Date.now() - t, L.rows.length, L.links.length, L.lanes]; })()""")
+        ms, rows, links, lanes = got
         self.assertLess(ms, 3000)
         self.assertEqual(rows, 3001)
-        self.assertTrue(ok)
+        self.assertEqual(links, 20000)
+        self.assertLessEqual(lanes, 3000)  # at most one lane per target row
+
+    def test_deep_paths_are_capped(self):
+        L = self.layout(comps=[{"id": "d", "name": "d", "path": "/".join(["x"] * 5000)}], deps=[])
+        self.assertLessEqual(max(r["depth"] for r in L["rows"]), 64)
 
 
 if __name__ == "__main__":

@@ -356,7 +356,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
   <h3 id="keys">Keyboard shortcuts</h3>
   <table>
     <tr><td><kbd>⌘K</kbd></td><td>Search components, types, tasks and actions</td></tr>
-    <tr><td><kbd>1</kbd> to <kbd>4</kbd></td><td>Components, Types, Sequences, Glossary</td></tr>
+    <tr><td><kbd>1</kbd> to <kbd>5</kbd></td><td>Components, Types, Sequences, Glossary, Outline</td></tr>
     <tr><td><kbd>F</kbd></td><td>Focus on the selected component</td></tr>
     <tr><td><kbd>L</kbd></td><td>Hide or show leaves</td></tr>
     <tr><td>Scroll, or drag the background</td><td>Move the diagram. <kbd>Shift</kbd>+scroll moves it sideways; <kbd>Space</kbd>+drag works over boxes too.</td></tr>
@@ -2067,7 +2067,7 @@ function saveLayout(ls, key, pos) {
 // vertical lane from its source row to an arrowhead on its target's rail.
 // Dependencies to the same target share one lane (a net). The drawing is a
 // pure function of the components, the dependencies and the folded rows.
-const OL = {ROW: 24, INDENT: 16, MARGIN: 14, LANE: 12, CH: 7.2, MAXLAB: 60, BIG: 150};
+const OL = {ROW: 24, INDENT: 16, MARGIN: 14, LANE: 12, CH: 7.2, MAXLAB: 60, BIG: 150, DEPTH: 64};
 const olCut = s => { s = String(s ?? ''); return s.length > OL.MAXLAB ? s.slice(0, OL.MAXLAB - 1) + '…' : s; };
 const olCmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 // The tree comes from the component paths: a component nests under the
@@ -2078,7 +2078,9 @@ const olCmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 function outlineTree(comps) {
   const EXT = '￿external', root = {kids: new Map(), comps: []};
   for (const c of comps) {
+    // At most OL.DEPTH levels, so a hostile path cannot exhaust the stack.
     let segs = String(c.path || '').split('/').filter(s => s && s !== '.');
+    if (segs.length > OL.DEPTH) segs = [...segs.slice(0, OL.DEPTH - 1), segs.slice(OL.DEPTH - 1).join('/')];
     if (!segs.length) segs = [String(c.id)];
     if (c.ext) segs = [EXT, ...segs];
     let n = root;
@@ -3764,7 +3766,7 @@ $('cmpSel').addEventListener('change', e => { unitCmp = e.target.value; RVP.u = 
 
 // ---------- the Outline view (svg) ----------
 // olFold is null until the user folds something: a large model then starts
-// at two levels. Elements carry row and link indices only, never ids.
+// at two levels. Elements carry row, link and fold indices only, never ids.
 let olFold = null, olLast = null, olDims = {W: 0, H: 0};
 const OVP = {z: 1, x: 0, y: 0, set: false}, oTf = () => `matrix(${OVP.z},0,0,${OVP.z},${OVP.x},${OVP.y})`;
 function outlineInput() {
@@ -3792,6 +3794,7 @@ function renderOutline0() {
   if (sel?.kind === 'cedge') selKeys.add(sel.id);
   const fhi = FHI.view === 'components' || !FHI.view ? FHI : NOFHI();
   const M = mode === 'asis' ? asIs : toBe;
+  const byId = new Map(L.rows.map(r => [r.id, r]));
   let rows = '', guides = '', links = '';
   for (const r of L.rows) {
     const c = r.comp !== null ? viewComp(r.comp) : null, an = c ? 'comp:' + r.comp : '';
@@ -3805,7 +3808,7 @@ function renderOutline0() {
     rows += `<text x="${r.textX}" y="${r.y + 4.5}" class="olname${c ? '' : ' dir'}">${esc((an ? mark(an) : '') + r.label + (r.folded ? ' …' : ''))}${r.inner ? `<tspan class="olinner"> ·${r.inner} inside</tspan>` : ''}</text>`;
     rows += `<line class="olrail" x1="${r.labelEnd + 8}" y1="${r.y}" x2="${W - 8}" y2="${r.y}"/></g>`;
     if (r.parent) {
-      const p = L.rows.find(x => x.id === r.parent), gx = r.x - OL.INDENT + 4;
+      const p = byId.get(r.parent), gx = r.x - OL.INDENT + 4;
       if (p) guides += `<polyline class="olguide" points="${gx},${p.y + 7} ${gx},${r.y} ${r.x - 3},${r.y}"/>`;
     }
   }
@@ -3815,7 +3818,8 @@ function renderOutline0() {
     const s = L.rows[k.src], t = L.rows[k.dst], dir = t.y > s.y ? 1 : -1;
     const on = k.keys.some(x => selKeys.has(x)), ms = k.keys.some(x => msel.has('cedge:' + x)), fh = k.keys.some(x => fhi.edges.has(x));
     const cls = ['oll', k.st, k.viol ? 'viol' : '', on ? 'sel' : '', ms ? 'msel' : '', fh ? 'fhi' : ''].filter(Boolean).join(' ');
-    const tip = `${s.label} → ${t.label}` + (k.keys.length > 1 ? ` (${k.keys.length} dependencies)` : '') + (k.viol ? ' · not allowed by policy' : '') + (k.st ? ' · ' + k.st : '');
+    const nm = r => r.comp !== null ? viewComp(r.comp)?.name ?? r.label : r.label;
+    const tip = `${nm(s)} → ${nm(t)}` + (k.keys.length > 1 ? ` (${k.keys.length} dependencies)` : '') + (k.viol ? ' · not allowed by policy' : '') + (k.st ? ' · ' + k.st : '');
     links += `<g class="${cls}" data-l="${k.index}"><title>${esc(tip)}</title>`
       + `<polyline class="olw" points="${s.labelEnd + 6},${s.y} ${k.x},${s.y} ${k.x},${t.y - dir * 7}"/>`
       + `<path class="olhead" d="M${k.x - 4},${t.y - dir * 8} L${k.x + 4},${t.y - dir * 8} L${k.x},${t.y - dir} z"/>`
