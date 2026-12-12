@@ -110,7 +110,8 @@
       "participants": [
         "Test",
         "archplan.detectors",
-        "archplan.core"
+        "archplan.core",
+        "archplan"
       ],
       "messages": [
         {
@@ -140,6 +141,41 @@
           "to": "archplan.core",
           "label": "archplan.core.architecture.state()",
           "depth": 1
+        },
+        {
+          "id": "archplan.detectors>archplan:entries#4",
+          "from": "archplan.detectors",
+          "to": "archplan",
+          "label": "archplan.boundaries.entries()",
+          "depth": 1
+        },
+        {
+          "id": "archplan>archplan.core:read#5",
+          "from": "archplan",
+          "to": "archplan.core",
+          "label": "archplan.core.store.read()",
+          "depth": 2
+        },
+        {
+          "id": "archplan.detectors>archplan:build#6",
+          "from": "archplan.detectors",
+          "to": "archplan",
+          "label": "archplan.dfd.build()",
+          "depth": 1
+        },
+        {
+          "id": "archplan>archplan.core:walk#7",
+          "from": "archplan",
+          "to": "archplan.core",
+          "label": "archplan.core.safeio.walk()",
+          "depth": 2
+        },
+        {
+          "id": "archplan>archplan.core:inside#8",
+          "from": "archplan",
+          "to": "archplan.core",
+          "label": "archplan.core.safeio.inside()",
+          "depth": 2
         }
       ]
     }

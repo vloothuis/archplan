@@ -45,7 +45,7 @@ BUILTIN = ["profile_rule", "profile_pair", "structure_cycle", "structure_tangle"
            "security_unguarded_entry", "security_unguarded_sink", "security_open_entry",
            "security_zone_dependency", "security_untraced", "security_gateway", "security_unguarded_path",
            "security_unchecked_entry", "security_untested_denial", "security_unchecked_input",
-           "security_risk_hotspot", "security_guard_outlier"]
+           "security_risk_hotspot", "security_guard_outlier", "security_boundary_flow"]
 
 REASONS = {
     "components": "the model has no components",

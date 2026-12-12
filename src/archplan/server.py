@@ -45,13 +45,14 @@ def changes(p: Project, store: Store, agents=None) -> dict:
          "architecture_etag": etag(p.path("architecture.json")), "findings_etag": etag(p.path("baseline.json")),
          "vocabulary_etag": etag(p.path("vocabulary.json")), "suggest_etag": etag(p.path("config.json")),
          "activity_etag": etag(p.path("activity.json")), "detectors_version": detectors.version(p),
+         "boundaries_etag": etag(p.path("boundaries.json")),
          "build": reload.BUILD}
     if agents:
         c["agents"] = agents()
         c["agents_key"] = c["agents"]["key"]
     c["key"] = ".".join(str(c[k]) for k in ("version", "model_etag", "target_rev", "suggestions_version",
                                             "handover_version", "architecture_etag", "findings_etag", "vocabulary_etag",
-                                            "suggest_etag", "activity_etag", "detectors_version")
+                                            "suggest_etag", "activity_etag", "detectors_version", "boundaries_etag")
                        + (("agents_key",) if agents else ()) + ("build",))
     return c
 
@@ -211,6 +212,12 @@ def make_handler(p: Project, store: Store):
                         return self.send_json({**arch.state(), **changes(p, store, agents)})
                 except ArchitectureError as e:
                     return self.send_json({"error": str(e)}, HTTPStatus.NOT_FOUND)
+            if path == "/api/dfd":
+                from . import dfd
+                try:
+                    return self.send_json({**dfd.for_project(p), **changes(p, store, agents)})
+                except ProjectError as e:
+                    return self.send_json({"error": str(e)}, HTTPStatus.NOT_FOUND)
             if path == "/api/scenarios":
                 try:
                     with arch_lock:
@@ -359,6 +366,22 @@ def make_handler(p: Project, store: Store):
                 if parts == ["api", "vocabulary", "draft"]:
                     return self.send_json({"thread": draft_thread(p, store, b.get("components"), b.get("note")),
                                            **changes(p, store, agents)})
+                if len(parts) == 4 and parts[:2] == ["api", "boundaries"] and parts[3] in ("confirm", "reject", "remove"):
+                    from . import boundaries as bnd, dfd
+                    if not isinstance(b, dict):
+                        raise ValueError("the body must be an object")
+                    with arch_lock:
+                        if parts[3] == "confirm":
+                            if not isinstance(b.get("fingerprint"), str):
+                                raise ValueError("fingerprint: the fingerprint of the entry as shown")
+                            out = {"entry": dfd.confirm(p, parts[2], b["fingerprint"])}
+                        else:
+                            bs = bnd.Boundaries(p.dir)
+                            if parts[3] == "reject" and bs.get(parts[2])["status"] != "proposed":
+                                raise Conflict(f"{parts[2]} is confirmed; remove it instead")
+                            bs.remove(parts[2])
+                            out = {"removed": parts[2]}
+                    return self.send_json({**out, **changes(p, store, agents)})
                 if parts == ["api", "handover"]:
                     return self.send_json(handovers.create(store, b.get("mode", "all"), b.get("note", "")))
                 if len(parts) == 4 and parts[:2] == ["api", "handover"] and parts[3] == "approve":
@@ -398,6 +421,13 @@ def make_handler(p: Project, store: Store):
             parts = self.path.strip("/").split("/")
             try:
                 b = self.body() or {}
+                if len(parts) == 3 and parts[:2] == ["api", "boundaries"]:
+                    from . import dfd
+                    if not isinstance(b, dict) or not isinstance(b.get("entry"), dict) or b["entry"].get("id") != parts[2]:
+                        raise ValueError("entry must be an object with the id of the path")
+                    with arch_lock:
+                        e = dfd.save(p, b["entry"])
+                    return self.send_json({"entry": e, **changes(p, store, agents)})
                 if self.path == "/api/plan":
                     write_atomic(p.path("plan.md"), b.get("md", ""))
                     write_atomic(p.path("plan.json"), b.get("json", "{}"))

@@ -28,6 +28,7 @@ A key names a kind of target and a property of it.
 | `function.interprets` | a function or type | an input kind | the function runs or resolves its input as that kind, so unchecked input can change what it does |
 | `function.source` | a function or type | `true` | the function brings in outside input other than a request, such as a webhook body, a queue message or an upload |
 | `function.trusts` | a function or type | `true` | the function assumes its caller checked the input, and does not check it itself |
+| `function.boundary` | a function or type | a boundary id: lower case letters, digits, `_`, `.` and `-` | the trust boundary the data flows of the function cross, as in `.archplan/boundaries.json`. It names a boundary; it never makes a hop trusted |
 | `entrypoint.auth` | a function that handles outside input | `required`, `authz` or `none` | whether the entry point needs an authenticated caller (`required`), also a check of what that caller may do, such as read the record the request names (`authz`), or neither (`none`) |
 
 The input kinds are `sql` (a query), `shell` (a command), `path` (a file
@@ -274,7 +275,7 @@ def require_user(conn, _opts), do: ...
   `sink=write` or `sink=read` declares `function.sink`. `validates` or
   `validates=<kind>` declares `function.validates`, `interprets=<kind>`
   `function.interprets`, `source` `function.source` and `trusts`
-  `function.trusts`. `auth=required`,
+  `function.trusts`. `boundary=<id>` declares `function.boundary`. `auth=required`,
   `auth=authz` or `auth=none` declares `entrypoint.auth`. `reason="…"` gives the reason for the keys on
   the same line.
 - The writer puts one key on each marker line, with the indentation of the

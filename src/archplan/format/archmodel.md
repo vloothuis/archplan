@@ -619,7 +619,7 @@ not write this section.
 - `target.kind` and `key` form the key: `component.zone`,
   `component.gateway`, `component.gated_by`, `function.guard`,
   `function.sink`, `function.validates`, `function.interprets`,
-  `function.source`, `function.trusts` or `entrypoint.auth`. See
+  `function.source`, `function.trusts`, `function.boundary` or `entrypoint.auth`. See
   [annotator plugins](annotator-plugins.md#keys) for their values. A gateway or `gated_by` value is a
   list of component ids.
 - A function or entry point id is the model's id from `signatures` or

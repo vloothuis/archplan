@@ -18,6 +18,7 @@ editor) and an agent (over MCP):
   agents/                which agents are connected, what they read, whether they work; not committed
   hotspots.json          cached analysis of the git history; not committed
   architecture.json      the architecture profile: units, roles, rules, layers
+  boundaries.json        trust boundaries and trusted hops of the data flow diagram
   baseline.json          findings the human accepted or dismissed, and Claude's labels on findings
   vocabulary.json        terms to leave out of the glossary candidates
   vocab-cache.json       per-file word counts for the candidates; not committed

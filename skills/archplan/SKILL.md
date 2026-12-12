@@ -175,6 +175,20 @@ When the human asks for glossaries, or a thread is anchored on `glossary`:
    concepts. The human reviews it as a suggestion. On approval, write the
    `GLOSSARY.md` files as the handover asks.
 
+### Data flow and trust boundaries
+
+For a threat model, `get_dfd` returns the data flow diagram skeleton:
+processes (deployable units), data stores, outside parties and flows, each
+flow with the boundary it crosses. A flow nobody declared is worst case
+(`undeclared`). Propose boundaries and trusted hops with
+`propose_boundaries(entries, note, thread)`: ground each description,
+assumption and control in what you read (compose files, deploy docs, code)
+and say where. Never guess that a hop is trusted. The human confirms or
+rejects each entry in the editor's Data flow tab; a proposal changes
+nothing until then, and a confirmed entry cannot be replaced by you.
+`security.boundary_flow` findings list the flows that cross a boundary
+without authentication, encryption or input validation.
+
 ### Refactor proposals
 
 A thread anchored `suggest` asks you for refactor proposals. The human opens

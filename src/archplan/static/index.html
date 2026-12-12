@@ -137,6 +137,7 @@ pre.raw{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
 .aghint{font-size:12.5px;color:var(--warn-ink);background:var(--warn);border-radius:6px;padding:4px 8px;margin:4px 0}.sgx-busy.off{color:var(--warn-ink);background:var(--warn)}
 .cbtn{border:0;background:none;cursor:pointer;font-size:13px;opacity:.35;padding:0 4px}.cbtn:hover,.cbtn.has{opacity:1}
 .collab{font-size:13px;color:var(--mute);margin-top:4px}.collab b.on{color:var(--add)}
+.dfd{display:block;margin:6px 0}.dfd .dfdn{cursor:pointer}.dfd .dfdn rect,.dfd .dfdn path{fill:var(--panel);stroke:var(--ink);stroke-width:1}.dfd .dfdn rect.hit{fill:transparent;stroke:none}.dfd text{font-size:11px;fill:var(--ink)}.dfd line{stroke-width:1.6;cursor:pointer}
 .callout{background:var(--sel);border:1px solid var(--sel-line);border-radius:8px;padding:10px;margin-bottom:12px;color:var(--sel-ink)}
 .mention{background:var(--sel-chip);color:var(--sel-ink);border-radius:4px;padding:0 4px;cursor:pointer;white-space:nowrap}
 .mention:hover{outline:1px solid var(--acc)}
@@ -392,7 +393,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
 <div id="palette" hidden><div class="box"><input id="palIn" placeholder="Find a component, type, task or action" autocomplete="off"><div id="palList"></div></div></div>
 <div id="ac" hidden></div>
 <main>
-  <aside id="doc"><nav class="tabs" id="leftModes" hidden><button data-left="plan">Plan</button><button data-left="arch">Architecture</button><button data-left="find">Findings <span class="cnt" id="findN" hidden></span></button></nav><div id="panel"></div></aside>
+  <aside id="doc"><nav class="tabs" id="leftModes" hidden><button data-left="plan">Plan</button><button data-left="arch">Architecture</button><button data-left="find">Findings <span class="cnt" id="findN" hidden></span></button><button data-left="dfd" title="Data flow diagram and trust boundaries">Data flow</button></nav><div id="panel"></div></aside>
   <div id="split" title="Drag to resize; double-click to reset"></div>
   <section id="stage">
     <div id="toolbar">
@@ -738,6 +739,7 @@ async function pollThreads() {
       if (d.handover_version !== known.hoVer) { known.hoVer = d.handover_version; loadHandover(); }
       if ((d.architecture_version ?? d.architecture_etag) !== known.archVer) { known.archVer = d.architecture_version ?? d.architecture_etag; loadArch(); }
       if ((d.vocabulary_version ?? d.vocabulary_etag) !== known.vocVer) { known.vocVer = d.vocabulary_version ?? d.vocabulary_etag; VOC.cand = {}; if (VOC.ok) renderSide(); else probeVocab(); }
+      if (d.boundaries_etag !== known.bndVer || (d.model_etag && d.model_etag !== known.dfdModel)) { known.bndVer = d.boundaries_etag; known.dfdModel = d.model_etag; loadDfd(); }
       if ((d.findings_version ?? d.findings_etag) !== known.findVer) { known.findVer = d.findings_version ?? d.findings_etag; loadFindings(); }
     } catch { await new Promise(r => setTimeout(r, 3000)); }
   }
@@ -3729,7 +3731,7 @@ let ARCH = null, leftMode = localStorage.getItem('archplan.left') || 'plan', rul
 let rolesDims = {W: 0, H: 0};
 const RVP = {u: null, z: 1, x: 0, y: 0}, rTf = () => `matrix(${RVP.z},0,0,${RVP.z},${RVP.x},${RVP.y})`;
 const ROLE_COLORS = ['#2563eb', '#0891b2', '#7c3aed', '#db2777', '#16a34a', '#65a30d', '#d97706', '#64748b', '#dc2626', '#0d9488'];
-const homePage = () => leftMode === 'arch' && ARCH ? 'arch' : leftMode === 'find' && FIND ? 'find' : 'plan';
+const homePage = () => leftMode === 'arch' && ARCH ? 'arch' : leftMode === 'find' && FIND ? 'find' : leftMode === 'dfd' && DFD ? 'dfd' : 'plan';
 const archAn = () => ARCH?.analysis || {};
 const archUnits = () => archAn().units || [];
 const archProfile = () => ARCH?.profile || ARCH?.proposal || null;
@@ -3836,6 +3838,92 @@ const moveToLayer = (c, li) => editProfile(p => { p.layers.forEach(l => l.compon
 $('panel').addEventListener('dragstart', e => { const c = e.target.closest?.('[data-lcomp]'); if (!c) return; drag = {kind: 'layer', id: c.dataset.lcomp}; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', drag.id); });
 $('panel').addEventListener('dragover', e => { if (drag?.kind !== 'layer') return; const l = e.target.closest('[data-layer]'); if (!l) return; e.preventDefault(); dropMarks(); l.classList.add('over'); });
 $('panel').addEventListener('drop', e => { if (drag?.kind !== 'layer') return; e.preventDefault(); const d = drag; drag = null; dropMarks(); const l = e.target.closest('[data-layer]'); if (l) moveToLayer(d.id, +l.dataset.layer); });
+
+// ---------- data flow diagram and trust boundaries ----------
+// GET /api/dfd gives the processes, stores, outside parties and flows, each
+// flow with the boundary it crosses, and the entries of .archplan/boundaries.json.
+// The agent proposes entries; the human confirms or rejects them here.
+let DFD = null, dfdOpen = null;
+const CALLERS = new Set(['external:http-client', 'external:client', 'external:operator', 'external:source']);
+const BSTATE = {declared: ['warn', 'declared'], undeclared: ['rem', 'undeclared'], trusted: ['add', 'trusted'], colocated: ['acc', 'in-process']};
+const BCOLOR = {declared: 'var(--chg)', undeclared: 'var(--rem)', trusted: 'var(--add)', colocated: 'var(--mute)'};
+async function loadDfd() {
+  if (!collab) return;
+  try { DFD = await api('GET', '/api/dfd'); } catch { DFD = null; }
+  if (!DFD?.nodes) { DFD = null; if (page === 'dfd') page = 'plan'; }
+  else if (!sel && !multi.length && page === 'plan' && leftMode === 'dfd') page = 'dfd';
+  if (D) { renderHeader(); renderSide(); }
+}
+async function dfdCall(method, path, body, what) {
+  try { await api(method, path, body); } catch (err) { toast(`Could not ${what}: ${err.message}`); }
+  await loadDfd(); loadFindings();
+}
+const dfdName = id => DFD?.nodes.find(n => n.id === id)?.name || id;
+// Three columns: callers, processes, stores and called services.
+function dfdSVG() {
+  const cols = [DFD.nodes.filter(n => CALLERS.has(n.id)), DFD.nodes.filter(n => n.kind === 'process'), DFD.nodes.filter(n => n.kind === 'store' || (n.kind === 'external' && !CALLERS.has(n.id)))];
+  const W = 132, H = 30, GX = 66, GY = 14, P = {};
+  cols.forEach((c, i) => c.forEach((n, j) => P[n.id] = {x: 8 + i * (W + GX), y: 8 + j * (H + GY), n}));
+  const h = Math.max(...cols.map(c => c.length), 1) * (H + GY) + 8, w = 3 * W + 2 * GX + 16;
+  const box = ({x, y, n}) => {
+    const shape = n.kind === 'process' ? `<rect x="${x}" y="${y}" width="${W}" height="${H}" rx="14"/>`
+      : n.kind === 'store' ? `<path d="M${x} ${y}h${W}M${x} ${y + H}h${W}"/><rect class="hit" x="${x}" y="${y}" width="${W}" height="${H}"/>`
+      : `<rect x="${x}" y="${y}" width="${W}" height="${H}"/>`;
+    return `<g class="dfdn" data-act="dfd.node" data-id="${esc(n.id)}"><title>${esc(n.id)}</title>${shape}<text x="${x + W / 2}" y="${y + H / 2 + 4}" text-anchor="middle">${esc(trunc(n.name, 18))}</text></g>`;
+  };
+  const line = f => {
+    const a = P[f.from], b = P[f.to]; if (!a || !b) return '';
+    const [x1, x2] = a.x < b.x ? [a.x + W, b.x] : a.x > b.x ? [a.x, b.x + W] : [a.x + W, b.x + W];
+    const s = f.boundary.state, dash = s === 'undeclared' ? ' stroke-dasharray="5 3"' : '';
+    return `<line x1="${x1}" y1="${a.y + H / 2}" x2="${x2}" y2="${b.y + H / 2}" stroke="${BCOLOR[s]}"${dash} marker-end="url(#dfdArr)" data-act="dfd.flow" data-id="${esc(f.id)}"><title>${esc(dfdName(f.from))} → ${esc(dfdName(f.to))}: ${esc(BSTATE[s][1])}</title></line>`;
+  };
+  return `<svg class="dfd" viewBox="0 0 ${w} ${h}" width="100%"><defs><marker id="dfdArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--mute)"/></marker></defs>${DFD.flows.map(line).join('')}${Object.values(P).map(box).join('')}</svg>`;
+}
+function dfdEntryHTML(e) {
+  const st = e.status === 'confirmed' ? '<span class="pill add">confirmed</span>' : `<span class="pill warn">proposed${e.by ? ' by ' + esc(e.by) : ''}</span>`;
+  const btn = e.status === 'confirmed' ? `<button class="btn" data-act="dfd.remove" data-id="${esc(e.id)}">Remove</button>`
+    : `<button class="btn primary" data-act="dfd.confirm" data-id="${esc(e.id)}" data-fp="${esc(e.fingerprint || '')}">Confirm</button><button class="btn" data-act="dfd.reject" data-id="${esc(e.id)}">Reject</button>`;
+  const n = DFD.flows.filter(f => (e.confirmed_flows || []).includes(f.id) || (f.boundary.unconfirmed || []).some(x => x.id === e.id)).length;
+  return `<div class="dsec" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><b>${esc(e.name)}</b><div class="row" style="margin:2px 0;flex-wrap:wrap"><span class="pill ${e.kind === 'trusted' ? 'add' : 'acc'}">${e.kind === 'trusted' ? 'trusted hop' : 'boundary'}</span>${st}<span class="spacer"></span>${btn}</div>
+    <div class="mono mute" style="font-size:12px">${esc(e.id)} · ${(e.flows || []).map(f => esc(f.from) + ' → ' + esc(f.to)).join('; ')} · ${plural(n, 'flow')}</div>
+    ${e.description ? `<p style="margin:4px 0">${esc(e.description)}</p>` : ''}${e.context ? `<p class="mute" style="margin:4px 0">${esc(e.context)}</p>` : ''}
+    ${(e.assumptions || []).length ? `<div class="mute" style="font-size:13px">Assumes:</div><ul class="members">${e.assumptions.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
+    ${(e.controls || []).length ? `<div class="chips">${e.controls.map(c => `<span class="pill acc" title="${esc(c.text || '')}">${esc(c.kind)}</span>`).join('')}</div>` : ''}
+    ${e.note ? `<p class="mute" style="font-size:12.5px">Agent's note: ${esc(e.note)}</p>` : ''}</div>`;
+}
+function dfdFlowHTML(f) {
+  const b = f.boundary, [cls, label] = BSTATE[b.state], open = dfdOpen === f.id;
+  return `<div class="arule${open ? ' open' : ''}" data-act="dfd.flow" data-id="${esc(f.id)}"><span>${esc(dfdName(f.from))} → ${esc(dfdName(f.to))} <span class="mute">${esc(f.kinds.join('/'))}</span></span><span class="spacer"></span><span class="pill ${cls}">${esc(b.state === 'declared' ? b.name || b.id : label)}</span></div>
+    ${open ? `<div style="font-size:13px;margin:2px 0 8px 8px">${f.carries.length ? `<div><span class="mute">Carries</span> ${f.carries.map(esc).join(', ')}</div>` : ''}
+      ${b.description ? `<div>${esc(b.description)}</div>` : ''}${b.note ? `<div class="mute">${esc(b.note)}</div>` : ''}
+      ${(b.assumptions || []).length ? `<div><span class="mute">Assumes</span> ${b.assumptions.map(esc).join('; ')}</div>` : ''}
+      ${(b.controls || []).length ? `<div><span class="mute">Controls</span> ${b.controls.map(c => esc(c.kind)).join(', ')}</div>` : ''}
+      ${(b.unconfirmed || []).length ? `<div><span class="mute">Unconfirmed entries</span> ${b.unconfirmed.map(x => esc(x.id)).join(', ')}</div>` : ''}
+      ${(f.entries || []).length ? `<div><span class="mute">Entry points</span> ${f.entries.slice(0, 12).map(e => esc(e.route || e.name)).join(', ')}${f.entries.length > 12 ? ', …' : ''}</div>` : ''}
+      ${f.evidence.length ? `<div class="mono mute" style="font-size:12px">${f.evidence.slice(0, 4).map(esc).join(' · ')}</div>` : ''}</div>` : ''}`;
+}
+function dfdPage() {
+  const c = DFD.counts || {}, ents = DFD.entries || [], pend = ents.filter(e => e.status === 'proposed');
+  return `<div class="arch-h"><div class="doc-title" style="margin:0">Data flow</div><span class="spacer"></span>${c.undeclared ? `<span class="pill rem">${plural(c.undeclared, 'undeclared hop')}</span>` : ''}</div>
+    <p class="mute" style="margin:4px 0 10px">Processes, data stores and outside parties from the code and its deploy config. archplan does not know the deployment, so every hop crosses a trust boundary until you confirm otherwise. Ask the agent to propose boundaries; confirm them here.</p>
+    ${dfdSVG()}
+    <div class="mute" style="font-size:12px">Lines: <span style="color:var(--rem)">undeclared (dashed)</span> · <span style="color:var(--chg)">declared boundary</span> · <span style="color:var(--add)">trusted</span> · in-process</div>
+    ${pend.length ? `<div class="callout" style="margin-top:12px"><b>${plural(pend.length, 'proposed entry')}</b> waiting for you. A proposal changes nothing until you confirm it.</div>` : ''}
+    <div class="dsec"><h4>Boundaries and trusted hops</h4>${ents.map(dfdEntryHTML).join('') || '<p class="mute">None yet. In a comment, ask the agent to propose boundaries (propose_boundaries).</p>'}</div>
+    <div class="dsec"><h4>Flows</h4>${DFD.flows.map(dfdFlowHTML).join('') || '<p class="mute">No flows found.</p>'}</div>
+    ${[...(DFD.notes || []), ...(DFD.warnings || [])].length ? `<ul class="breaks">${[...DFD.notes, ...DFD.warnings].map(x => `<li class="mute">${esc(x)}</li>`).join('')}</ul>` : ''}`;
+}
+Object.assign(actions, {
+  'dfd.confirm': e => dfdCall('POST', `/api/boundaries/${encodeURIComponent(e.dataset.id)}/confirm`, {fingerprint: e.dataset.fp}, 'confirm the entry'),
+  'dfd.reject': e => dfdCall('POST', `/api/boundaries/${encodeURIComponent(e.dataset.id)}/reject`, {}, 'reject the entry'),
+  'dfd.remove': e => { if (confirm('Remove this confirmed entry? Its flows go back to the worst case.')) dfdCall('POST', `/api/boundaries/${encodeURIComponent(e.dataset.id)}/remove`, {}, 'remove the entry'); },
+  'dfd.flow': e => { dfdOpen = dfdOpen === e.dataset.id ? null : e.dataset.id; renderSide(); },
+  'dfd.node': e => {
+    const n = DFD.nodes.find(x => x.id === e.dataset.id); if (!n) return;
+    if (n.kind === 'process' && (n.components || []).length) { view = 'components'; setFocusIds(n.components); render(true); }
+    else toast(`${n.name}: ${n.kind}${n.tech ? ', ' + n.tech : ''}${n.doc ? '. ' + n.doc : ''}`);
+  },
+});
 
 // A file of a unit, opened from the Roles view.
 function filePage() {
@@ -4796,7 +4884,7 @@ function renderSide() {
   const keep = [...$('panel').querySelectorAll('textarea[id], input[id]')].map(x => [x.id, x.value !== x.defaultValue && x.value, x === document.activeElement, x.selectionStart]);
   const top = $('panel').scrollTop, was = $('panel').dataset.page;
   const cur = multi.length || sel ? 'item:' + (multi.join('|') || anchorOf(sel)) : page;
-  $('panel').innerHTML = multi.length || sel ? itemPage() : page === 'arch' && ARCH ? archPage() : page === 'find' && FIND ? findPage() : page === 'model' ? modelPage() : page === 'seq' ? seqPage() : page === 'glossary' ? glossPage() : planDoc();
+  $('panel').innerHTML = multi.length || sel ? itemPage() : page === 'arch' && ARCH ? archPage() : page === 'find' && FIND ? findPage() : page === 'dfd' && DFD ? dfdPage() : page === 'model' ? modelPage() : page === 'seq' ? seqPage() : page === 'glossary' ? glossPage() : planDoc();
   $('panel').dataset.page = cur;
   if (cur === was) $('panel').scrollTop = top; else $('panel').scrollTop = 0;
   for (const [id, v, foc, pos] of keep) { const x = $(id); if (!x || (v === false ? !foc : x.value && x.value !== v)) continue; if (v !== false) x.value = v; if (foc) { x.focus(); try { x.setSelectionRange(pos, pos); } catch {} } }
@@ -5987,9 +6075,9 @@ function renderHeader() {
   $('suggestBtn').innerHTML = rq?.off ? `<span class="dot warn"></span><span class="wide"> ${esc(rq.label[0].toUpperCase() + rq.label.slice(1))}</span>`
     : AUTO.d?.open_request ? '<span class="dot live"></span><span class="wide"> The agent is drafting proposals…</span>' : `✦<span class="wide"> Suggest refactors${AUTO.d?.auto ? ' · auto' : ''}</span> ▾`;
   $('sendBtn').hidden = !todo().length || !!hoActive();
-  $('rolesBtn').hidden = !ARCH; $('leftModes').hidden = !ARCH && !FIND;
-  const lm = leftMode === 'arch' && ARCH || leftMode === 'find' && FIND ? leftMode : 'plan', nN = FIND ? findNew() : 0;
-  document.querySelectorAll('#leftModes button').forEach(b => { b.classList.toggle('on', b.dataset.left === lm); if (b.dataset.left !== 'plan') b.hidden = !(b.dataset.left === 'arch' ? ARCH : FIND); });
+  $('rolesBtn').hidden = !ARCH; $('leftModes').hidden = !ARCH && !FIND && !DFD;
+  const lm = leftMode === 'arch' && ARCH || leftMode === 'find' && FIND || leftMode === 'dfd' && DFD ? leftMode : 'plan', nN = FIND ? findNew() : 0;
+  document.querySelectorAll('#leftModes button').forEach(b => { b.classList.toggle('on', b.dataset.left === lm); if (b.dataset.left !== 'plan') b.hidden = !({arch: ARCH, find: FIND, dfd: DFD})[b.dataset.left]; });
   $('findN').hidden = !nN; $('findN').textContent = nN;
   $('sugPill').innerHTML = `<span class="dot warn"></span>${plural(n, 'suggestion')} to review`;
   $('suggMode').hidden = !n;
@@ -6089,8 +6177,8 @@ window.addEventListener('load', () => requestAnimationFrame(async () => {
     $('proj').textContent = collab.name;
     known.modelEtag = collab.model_etag; known.build = collab.build;
     const d = await api('GET', '/api/threads?since=-1'); threadsVer = d.version; threads = d.threads; pollKey = d.key;
-    known.sugVer = d.suggestions_version; known.actEtag = d.activity_etag; known.hoVer = d.handover_version; known.archVer = d.architecture_version ?? d.architecture_etag; known.findVer = d.findings_version ?? d.findings_etag; known.vocVer = d.vocabulary_version ?? d.vocabulary_etag; known.autoVer = d.suggest_version ?? d.suggest_etag;
-    loadActivity(); loadSuggestions(); loadHotspots(); loadHandover(); loadArch(); loadFindings(); loadScenarios(); probeVocab(); loadAuto();
+    known.sugVer = d.suggestions_version; known.actEtag = d.activity_etag; known.hoVer = d.handover_version; known.archVer = d.architecture_version ?? d.architecture_etag; known.findVer = d.findings_version ?? d.findings_etag; known.vocVer = d.vocabulary_version ?? d.vocabulary_etag; known.autoVer = d.suggest_version ?? d.suggest_etag; known.bndVer = d.boundaries_etag; known.dfdModel = d.model_etag;
+    loadDfd(); loadActivity(); loadSuggestions(); loadHotspots(); loadHandover(); loadArch(); loadFindings(); loadScenarios(); probeVocab(); loadAuto();
     $('hint').style.display = 'none';
   } else { $('proj').textContent = qs.has('sample') ? 'sample' : 'local file'; loadHotspots(); }
   const url = qs.has('sample') ? null : qs.get('model') || collab?.model;

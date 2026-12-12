@@ -139,6 +139,7 @@ archplan up        # starts the editor in the background and prints its URL
 | Work through the findings: discuss one, dismiss it with a reason, or accept it as is | Lists them with `get_findings`; labels the ones a heuristic cannot settle with `label_finding` |
 | Ask Claude to draft the per-component glossaries | Reads ranked candidate terms with `get_vocabulary_candidates`; proposes concepts, definitions, `uses` and `avoid` with `propose_glossary` |
 | Ask for refactor proposals, or switch on auto mode; then plan, discuss or reject each one | Reads ranked opportunities with `get_refactor_brief`; proposes small refactors with `propose_refactor`, which archplan verifies |
+| Write a threat model: review the data flow diagram and confirm or reject proposed trust boundaries in the Data flow tab | Reads the diagram with `get_dfd`; proposes boundaries and trusted hops, with their assumptions and controls, with `propose_boundaries` |
 | Look at hotspots and components that change together | Finds hidden coupling in the git history with `get_hotspots` and opens a thread on it |
 | Play a traced sequence step by step on the component map, switch between the allowed and refused runs of one entry point, and see each component's declared entry points, guards, sinks and validators as stickers | Declares guards, sinks and entry points with `archplan:` comments so the verdicts and stickers have data |
 | Lock in a settled thread as a planned refactor, then go on with the open discussions | Leaves planned refactors alone; they do not wait on it |
@@ -160,6 +161,7 @@ Everything is stored in `.archplan/` in the repository:
 | `suggestions.json` | target changes the agent proposed, and what you decided, with your reason for a rejected refactor |
 | `handovers.json` | planned refactors you sent to the agent, its batches and progress |
 | `architecture.json` | the architecture profile: units, roles, rules and layers |
+| `boundaries.json` | trust boundaries and trusted hops of the data flow diagram: proposed by the agent, confirmed by you |
 | `baseline.json` | findings you accepted or dismissed, Claude's labels on findings, and the ratchet |
 | `vocabulary.json` | terms you told archplan to ignore as glossary candidates |
 | `vocab-cache.json` | the cached word counts per file |
@@ -191,6 +193,8 @@ In a message, `@[Label](anchor)` mentions a model item, for example
 | `archplan hotspots [--since DAYS] [--json]` | components that change most, and pairs that change together without a dependency |
 | `archplan provenance [--limit N] [--json]` | which edges between components the code shows, which the traces show and which both show, and the components no trace reaches |
 | `archplan blast [--diff REF] [FILE ...] [--json]` | what traced entry points reach, the entry points a change touches, and the security tests to add |
+| `archplan dfd [--json]` | the data flow diagram: processes, data stores, outside parties, flows and the trust boundary each flow crosses. See [Data flow and trust boundaries](#data-flow-and-trust-boundaries) |
+| `archplan boundaries [list\|confirm ID\|reject ID\|remove ID] [--json]` | the entries of `.archplan/boundaries.json`; confirm or reject a proposed one |
 | `archplan profile [infer\|show] [--json]` | propose an architecture profile, or show how the code conforms to it |
 | `archplan profile list`, `archplan profile use NAME` | the framework profiles that match, with their fit; propose one of them |
 | `archplan check [--format github] [--all] [--update-baseline] [--tighten] [--loosen REASON] [--export] [--min-weight N] [--json]` | new findings and the ratchet; exit 1 when there are new findings or a ratchet metric got worse, 2 on errors |
@@ -550,7 +554,9 @@ a component is in, the components through which others must reach it (its
 gateways), the components that wrap it at wiring (`gated_by`), which
 functions are guards (they authenticate or authorize), which functions are
 sinks (they write or read data that needs a permission check first), how
-outside input is checked (see [Input checks](#input-checks)), and which
+outside input is checked (see [Input checks](#input-checks)), the trust
+boundary a function's data flows cross (`boundary=<id>`, see
+[Data flow and trust boundaries](#data-flow-and-trust-boundaries)), and which
 entry points need an authenticated
 caller (`auth=required`) or also a check of what that caller may do, such as
 read the record the request names (`auth=authz`). These
@@ -638,6 +644,7 @@ The security detectors read the declarations:
 | `security.unchecked_input` | a trace that passes outside input to a function declared `interprets=<kind>` before any function declared `validates` (or `validates=<kind>`), or to a function declared `trusts` before any validator. Input starts unchecked at the entry point of each step of a test, and at a call of a function declared `source`. Its weight follows the kind: `shell` and `code` most. Evidence lists the calls that pass the input on to that function. Medium or strong. With a canary in the traces, a marker that reaches a library call unchanged is a strong finding, also without declarations. Needs sequences. |
 | `security.untraced` | a declared guard or entry point that no trace calls, in a component the traces do visit: a guard wired nowhere, or a route nothing reaches. Weak. Needs sequences. |
 | `security.open_entry` | an entry point declared `auth=none` without a reason |
+| `security.boundary_flow` | a flow of the data flow diagram that crosses a trust boundary without authentication, encryption or input validation. It names the boundary, its description and assumptions. An undeclared boundary is the worst case: weak, with encryption and outbound controls "unknown". On a declared boundary, a control that neither the code nor a confirmed entry shows is missing. A trusted or in-process hop gives none. See [Data flow and trust boundaries](#data-flow-and-trust-boundaries). |
 | `security.zone_dependency` | a dependency from a more trusted zone to a less trusted one, or one that skips a declared zone |
 | `security.gateway_bypass` | a dependency on a component that declares gateways (`gateway: [a, b]`) from a component that is none of them and does not implement its interfaces. Weak; strong when a trace shows the call. |
 | `security.unguarded_path` | a dependency path from an entry point's component, through other components, to a `restricted` zone component, on which no component is a guard's, depends on one or is a declared gateway of the target. A component declared `gated_by: [X]` also counts when the entry component depends on X, directly or through other components. Static, so it covers code no trace runs. Weak. |
@@ -694,6 +701,101 @@ With the cached `archplan hotspots`, `security.risk_hotspot` marks the
 components that change often (the top quarter by commits, at least 5) and
 that lie on paths to sinks. Traces only cover what the tests run, so an
 entry point that no test runs has no blast radius.
+
+## Data flow and trust boundaries
+
+`archplan dfd` derives the skeleton of a data flow diagram (DFD) for a
+threat model from the model and the repository's deploy config. It runs
+nothing: it reads the files as text.
+
+- **Processes** are the deployable units: `Procfile` entries, the `CMD` and
+  `ENTRYPOINT` of each `Dockerfile`, compose services with `build`, mix
+  releases, `manage.py` (when nothing else describes the program),
+  `[project.scripts]` in `pyproject.toml`, `bin` and `scripts.start` in
+  `package.json`, and Go `main.go` programs. archplan maps each command to
+  the components it names (`gunicorn shop.wsgi`, `celery -A shop.tasks`,
+  `python -m pkg`, `./cmd/api`) and adds every component they depend on,
+  because imported code runs in the same process. A web server and a worker
+  of one monolith stay two processes.
+- **Data stores** are the database of the `schema` section, compose services
+  with a database, cache, search, object storage or broker image, and the
+  stores and queues behind client libraries the code depends on (psycopg,
+  redis, boto3, celery, kafka and others). A queue is a data store here.
+- **Outside parties** are the callers of entry points (HTTP clients, an
+  operator at a terminal, senders of outside input declared `source`) and
+  third-party APIs reached through client libraries (requests, stripe,
+  httpx and others). Other libraries run in the process and are no party.
+- **Flows** go from the side that starts them: requests into routes and
+  declared entry points, commands, reads and writes of tables, calls of
+  APIs, and traced HTTP or queue hops between processes. Each flow lists the
+  data it carries (routes, parameter types, tables, libraries) and where the
+  code shows it.
+
+What the exporters give: routes come from the Go exporter only; elsewhere
+HTTP entry points come from `auth` declarations and traces. Database tables
+come from the built-in schema readers (Django, Ecto, Rails, Prisma, SQL).
+Traced hops between processes need sequences (`archplan trace-python`,
+`archplan trace-elixir`, seqtrace).
+
+### Trust boundaries
+
+archplan cannot know where each process runs, so it assumes the worst:
+every flow crosses a trust boundary, unless the product itself runs both
+ends in one process, such as an SQLite file. You change that in
+`.archplan/boundaries.json`, one entry per boundary or trusted hop:
+
+```json
+{"entries": [
+  {"id": "public-edge", "kind": "boundary", "name": "Internet edge",
+   "flows": [{"from": "external:http-client", "to": "process:web"}],
+   "description": "The load balancer in front of the web process.",
+   "context": "Managed by the platform team.",
+   "assumptions": ["TLS ends at the load balancer"],
+   "controls": [{"kind": "encryption", "text": "TLS 1.2 or later"}],
+   "status": "confirmed"},
+  {"id": "app-db", "kind": "trusted", "flows": [{"from": "process:*", "to": "store:db"}],
+   "description": "The database only accepts connections from the app subnet.",
+   "status": "proposed"}]}
+```
+
+- `flows` match the node ids of `archplan dfd` with globs (`*`, `?`).
+- `controls` are `authentication`, `encryption` or `validation`, each with
+  a line of text.
+- A trusted hop needs a description or assumptions that say why.
+- The agent proposes entries with `propose_boundaries`. A proposed entry
+  changes nothing. You confirm or reject it in the editor's **Data flow**
+  tab, or with `archplan boundaries confirm ID`. Confirming records the
+  flows the entry matches at that moment; its trust and controls apply
+  only to those. A process added later is worst case again until you
+  confirm the entry once more.
+- The agent cannot replace or remove a confirmed entry. It can still edit
+  the file like any other file, so review changes to
+  `.archplan/boundaries.json` in the pull request.
+
+A marker comment names the boundary a function's flows cross:
+
+```python
+# archplan: boundary=public-edge
+def webhook(request): ...
+```
+
+A marker can only name a boundary. It cannot make a hop trusted or add a
+control, so a change in the code never lowers scrutiny. A boundary named only
+in code counts as declared, without description or controls.
+
+`security.boundary_flow` reports the flows that cross a boundary without
+authentication, encryption or input validation. For a flow into a process
+it judges each entry point: authentication is verified by a traced request
+that passes a guard, declared by `auth=required` or `auth=authz`, accepted
+by `auth=none` with a reason, or missing. Input validation is verified by a
+traced call of a `validates` function, or seen when the entry point's code
+names one. Encryption, and the controls of a flow out to a store or an API,
+are deployment settings: only a control on a confirmed entry shows them.
+
+The JSON of `archplan dfd --json` is meant for renderers too: nodes have
+`kind` `process`, `store` or `external`, and each flow has
+`boundary.state` `declared`, `trusted`, `colocated` or `undeclared`. The
+format is in [`dfd.md`](src/archplan/format/dfd.md).
 
 ## Exporters
 

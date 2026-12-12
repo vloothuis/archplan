@@ -36,7 +36,8 @@ from .core.safeio import read_file
 from .detectors.external import NotRun, run_json, safe_path, text_of
 
 KEYS = ("component.zone", "component.gateway", "component.gated_by", "function.guard", "function.sink",
-        "function.validates", "function.interprets", "function.source", "function.trusts", "entrypoint.auth")
+        "function.validates", "function.interprets", "function.source", "function.trusts", "function.boundary",
+        "entrypoint.auth")
 KINDS = ("component", "function", "entrypoint")
 BUILTIN = "builtin"
 ID = re.compile(r"[a-z][a-z0-9_-]{0,40}")
@@ -71,6 +72,8 @@ def valid_value(key: str, v) -> bool:
         return v in markers.INPUTS
     if key in ("function.source", "function.trusts"):
         return v is True
+    if key == "function.boundary":
+        return isinstance(v, str) and bool(markers.BOUNDARY.fullmatch(v))
     if key == "entrypoint.auth":
         return v in ("required", "authz", "none")
     return False
