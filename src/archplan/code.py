@@ -18,6 +18,7 @@ from .core.safeio import GIT_SAFE, MAX_READ, Unsafe, inside, model_base, prefix_
 from .project import Project, etag, read_json
 
 MAX_LINES = 20_000
+MAX_PATH = 1000
 BINARY_PROBE = 8192
 TRACKED_TTL = 30.0  # seconds the list of tracked files is reused
 KEY_EXT = (".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".tfstate", ".crt", ".cer", ".der")
@@ -35,7 +36,7 @@ class CodeError(Exception):
 def norm(path) -> str | None:
     """A model path in POSIX form without ./ and without a :line tail; None
     when it is not a usable relative path."""
-    if not isinstance(path, str):
+    if not isinstance(path, str) or len(path) > MAX_PATH:
         return None
     p = LINE_TAIL.sub("", path.strip().replace("\\", "/"))
     while p.startswith("./"):

@@ -4122,7 +4122,7 @@ function legend() {
   const layers = () => [...toBe.layers.map(l => `<span><i style="background:${layerColor(l.id)}"></i>${esc(l.name)}</span>`), `<span><i style="background:${layerColor('')}"></i>no layer</span>`].join('');
   const v = view === 'types' ? '<span>◆→ has (field)</span><span>- -▷ implements</span><span>··› uses</span><span>~ / + / − member diff</span><span>faded = context outside the focus</span>'
     : view === 'components' ? layers() + '<span style="color:#dc2626">⊘ not allowed by policy</span><span>edge label = importing files or type references</span>'
-      + (!focus.size && Object.keys(toBe.components).length > BIG_COMPS ? '<span><b>Large model:</b> only changed, violating and selected edges are drawn. Double-click a component to focus it.</span>' : '')
+      + (!focus.size && Object.keys(toBe.components).length > BIG_COMPS ? '<span><b>Large model:</b> only changed, violating and selected edges are drawn. Double-click a component to focus it. <a class="linkb" data-act="crumb.ov">Open the Overview</a></span>' : '')
     : view === 'roles' ? '<span>lane = role, box = file</span><span>dashed box = role missing in this unit</span><span style="color:#dc2626">╍▶ rule break</span><span style="color:#dc2626">╍ → name: break to another unit</span>'
     : view === 'overview' ? '<span>box = layer, or top folder</span><span>edge label = importing files or type references</span><span style="color:#dc2626">red = not allowed by policy</span><span>double-click a box to see its components</span>'
     : view === 'code' ? ''
@@ -4380,6 +4380,7 @@ function renderCrumbs() {
   el.hidden = !c.length;
   el.innerHTML = c.map((x, i) => i === c.length - 1 ? `<span>${esc(x.label)}</span>` : `<a data-act="${x.act}" data-id="${esc(x.id || '')}">${esc(x.label)}</a>`).join('<i>›</i>');
 }
+$('legend').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && actions[b.dataset.act]) actions[b.dataset.act](b); });
 $('crumbs').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && actions[b.dataset.act]) actions[b.dataset.act](b); });
 Object.assign(actions, {
   'code.open': e => openCode(e.dataset.file, +e.dataset.line || 0),

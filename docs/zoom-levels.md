@@ -87,12 +87,14 @@ checks as the server. `open_thread` accepts the anchor.
     external components are shown.
 - An edge between two groups carries the summed weight of the component
   edges between them. Edges inside a group appear as a count on the box. In
-  Diff mode a group or edge counts as changed when any member changed.
+  Diff mode a group or edge counts as changed when any member changed, and
+  shows in amber. An edge that holds dependencies the policy forbids is red
+  and says how many.
 - Double-clicking a group opens the Components view focused on its members.
   The breadcrumb then reads `Overview › <group>`.
 - Groups take no comments; comment on a component instead.
-- With more than 40 components and no focus, the Components view shows a
-  hint that links to the Overview.
+- With more than 40 components and no focus, the legend of the Components
+  view links to the Overview.
 
 ## Threat model
 
@@ -106,7 +108,7 @@ without access to the repository.
 | Threat | Mitigation |
 |---|---|
 | A web page reads code through `/api/code` | Same-origin policy; the server sends no CORS headers. `refuse()` rejects a non-local `Host`, which stops DNS rebinding. |
-| Path traversal (`../`, absolute paths, encoded separators) | Allowlist of model paths, then `safeio.inside`. The query is decoded once. |
+| Path traversal (`../`, absolute paths, drive letters, NUL) | `norm` refuses them with 400; then the allowlist of model paths, then `safeio.inside`. The query is decoded once. Paths over 1 000 characters get 400. |
 | Symlink in the repository points to `~/.ssh/id_rsa` or `/dev/zero` | `safeio.read_text` reads regular files only, never through symlinks, 2 MB cap. |
 | A hostile model names `.env` or a key file so the editor shows it | Only git-tracked files; no dot segments; key extensions refused; `exclude` patterns. |
 | The target model (edited by the agent) names arbitrary files | Only the as-is model feeds the allowlist. |

@@ -21,12 +21,12 @@ MODEL = {
               "app/order/bin.dat": {"component": "order"}, "app/order/gone.py": {"component": "order"},
               "app/order/untracked.py": {"component": "order"}, "app/order/link.py": {"component": "order"},
               ".env": {"component": "order"}, "app/order/server.pem": {"component": "order"},
-              "app/vendor/x.py": {"component": "order"}},
+              "app/vendor/x.py": {"component": "order"}, "app/order/many.py": {"component": "order"}},
     "types": {"order.Service": {"name": "Service", "component": "order", "kind": "class",
                                 "file": "app/order/service.py", "line": 3}},
     "dependencies": [{"from": "order", "to": "db", "evidence": ["app/order/repo.py:2"]}],
 }
-SERVICE = "import db\r\n\nclass Service:\x0c\n    pass\n"
+SERVICE = "import db\r\n\nclass Service:\x0c\u2028\x85\n    pass\n"
 
 
 def git(root, *args):
@@ -42,7 +42,8 @@ class CodeTest(unittest.TestCase):
         self.env.start()
         files = {"app/order/service.py": SERVICE, "app/order/repo.py": "x\ny\n", "app/order/bin.dat": "a\0b",
                  "app/order/big.py": "x" * (3 << 20), "app/order/gone.py": "", ".env": "SECRET=1\n",
-                 "app/order/server.pem": "key", "app/vendor/x.py": "v\n", "outside.py": "o\n"}
+                 "app/order/server.pem": "key", "app/vendor/x.py": "v\n", "outside.py": "o\n",
+                 "app/order/many.py": "\n" * ((2 << 20) - 1)}
         for k, v in files.items():
             f = self.root / k
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -81,18 +82,33 @@ class CodeTest(unittest.TestCase):
         self.assertIsNone(code.norm("../x.py"))
         self.assertIsNone(code.norm("/etc/passwd"))
         self.assertIsNone(code.norm("C:\\x.py"))
+        self.assertIsNone(code.norm("a\0b.py"))
+        self.assertIsNone(code.norm("a/" * 600))
+        self.assertIsNone(code.norm(["a.py"]))
         self.assertEqual(code.norm(".\\a\\b.py:12"), "a/b.py")
 
     def test_read_splits_on_newline_only(self):
         r = self.c.read("app/order/service.py")
-        self.assertEqual(r["lines"], ["import db", "", "class Service:\x0c", "    pass"])
+        self.assertEqual(r["lines"], ["import db", "", "class Service:\x0c\u2028\x85", "    pass"])
         self.assertEqual(r["count"], 4)
         self.assertFalse(r["truncated"])
         self.assertEqual(self.c.read("./app/order/repo.py:2")["lines"], ["x", "y"])
 
+    def test_worst_case_file(self):
+        """The largest allowed file in its worst form, one empty line per byte:
+        bounded in time and in the lines sent."""
+        import time
+        t = time.monotonic()
+        r = self.c.read("app/order/many.py")
+        self.assertLess(time.monotonic() - t, 2.0)
+        self.assertTrue(r["truncated"])
+        self.assertEqual(len(r["lines"]), code.MAX_LINES)
+        self.assertEqual(r["count"], (2 << 20) - 1)
+
     def test_refusals(self):
         self.assertEqual(self.status("outside.py"), 404)            # not named by the model
         self.assertEqual(self.status("../etc/passwd"), 400)
+        self.assertEqual(self.status("x" * 2000), 400)
         self.assertEqual(self.status(".env"), 403)                  # hidden
         self.assertEqual(self.status("app/order/server.pem"), 403)  # key file
         self.assertEqual(self.status("app/vendor/x.py"), 403)       # excluded
@@ -114,7 +130,7 @@ class CodeTest(unittest.TestCase):
         self.assertEqual(it["component"], "order")
         self.assertEqual(it["types"], ["order.Service"])
         self.assertEqual(it["code"]["start"], 1)
-        self.assertIn("class Service:\x0c", it["code"]["lines"])
+        self.assertIn("class Service:\x0c\u2028\x85", it["code"]["lines"])
         self.assertIn("error", model.get_item(self.p, "file:app/order/service.py#L99")["code"])
 
     def test_endpoint(self):
