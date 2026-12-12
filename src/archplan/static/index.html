@@ -348,7 +348,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
   <h3>The screen</h3>
   <ul>
     <li><b>Left: the plan.</b> The intent at the top says what the change should achieve. Below it come the rules, the tasks and the comment threads. A thread about a task sits under that task. When the project has an architecture profile or findings, tabs above the plan switch to them. On a narrow window the plan sits below the diagram.</li>
-    <li><b>Right: the diagram.</b> The toolbar picks the view (<i>Overview</i>, <i>Components</i>, <i>Outline</i>, <i>Types</i>, <i>Sequences</i>, <i>Glossary</i>) and the mode (<i>As-is</i>, <i>To-be</i>, <i>Diff</i>). <i>Focus</i> narrows the diagram to a few components. <i>Display</i> holds the settings that hide or filter things, and the overlays that colour the boxes; its number says how many are on.</li>
+    <li><b>Right: the diagram.</b> The toolbar picks the view (<i>Overview</i>, <i>Components</i>, <i>Outline</i>, <i>Types</i>, <i>Sequences</i>, <i>Glossary</i>) and the mode (<i>As-is</i>, <i>To-be</i>, <i>Diff</i>). <i>Focus</i> narrows the diagram to a few components. In a repository with several subprojects, the selector before <i>Focus</i> shows one of them. <i>Display</i> holds the settings that hide or filter things, and the overlays that colour the boxes; its number says how many are on.</li>
     <li><b>Item pages.</b> Click a box, a line or a call to open its page on the left. The page shows the details and the edits you can make. Click <i>Plan</i> in the breadcrumb, or press <kbd>Esc</kbd>, to go back.</li>
     <li><b>Header.</b> The pill shows what the agent did last. <i>Search</i> finds any component, type, task or action. <i>⋯</i> copies or downloads the plan, the diagram as D2 and the target model, opens files, exports from the code, resets the target, sets the theme and opens this help.</li>
   </ul>
@@ -434,6 +434,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
       <select id="olLevels" style="display:none" title="Fold the outline to a number of levels"><option value="">Levels…</option><option value="1">1 level</option><option value="2">2 levels</option><option value="3">3 levels</option><option value="0">All</option></select>
       <select id="unitSel" style="display:none;max-width:240px" title="Unit"></select><select id="cmpSel" style="display:none;max-width:240px" title="Show a second unit below, to compare"></select><button class="btn" id="draftBtn" style="display:none" title="The agent proposes concepts, owners and definitions from the candidate terms">Draft glossaries…</button>
       <button class="btn" id="seqInfo" style="display:none" title="Edit this sequence: add calls and participants">Sequence page</button>
+      <select id="subSel" style="display:none;max-width:200px" title="Scope: show one subproject"></select>
       <div class="focus" id="focusBox"><input id="focusIn" list="focusList" placeholder="⌖ Focus…"><datalist id="focusList"></datalist><span id="chips"></span></div>
       <button class="btn" id="mtBtn" title="Show the model file as text, linked to the diagram (M)">{ }<span class="wide"> Text</span></button>
       <div class="menu-wrap"><button class="btn" id="viewBtn" title="What the diagram shows, and overlays">Display ▾</button>
@@ -617,6 +618,7 @@ let BASE = SAMPLE;
 let asIs = clone(SAMPLE);
 let toBe = clone(SAMPLE);
 let focus = new Set(), showExternal = false, seqFilter = '', glossMode = 'map';
+let subScope = '';  // the scoped subproject; see setScope
 let hideLeaves = localStorage.getItem('archplan.hideLeaves') === '1';
 let undoStack = [], redoStack = [], undoSnap = null;
 let view = 'types', mode = 'diff', page = 'plan', curSeq = 'PlaceOrder';
@@ -1878,11 +1880,40 @@ function seqScope(id) {
   }
   return {comps, types, calls};
 }
+// Scope: one subproject (docs/subprojects.md). '' shows the whole repository.
+const subprojects = () => ({...(asIs.subprojects || {}), ...(toBe.subprojects || {})});
+const subOf = id => viewComp(id)?.subproject || '';
+const inSub = id => !subScope || subOf(id) === subScope;
+const subName = id => subprojects()[id]?.name || id;
+const subLabel = id => { const x = subprojects()[id] || {}; return [x.kind && x.kind !== 'other' ? x.kind : '', ...(Array.isArray(x.languages) ? x.languages.slice(0, 2) : [])].filter(v => typeof v === 'string' && v).join(', '); };
+function setScope(id) {
+  id = typeof id === 'string' && Object.hasOwn(subprojects(), id) ? id : '';
+  if (id === subScope) return;
+  subScope = id; positions = {components: {}, types: {}, glossary: {}}; viewports = {};
+}
+function renderSubSel() {
+  const subs = Object.keys(subprojects()), el = $('subSel');
+  if (subScope && !subs.includes(subScope)) subScope = '';
+  el.style.display = subs.length > 1 && !['roles', 'code'].includes(view) ? '' : 'none';
+  el.innerHTML = `<option value="">All subprojects</option>` + subs.map(s => { const l = subLabel(s);
+    return `<option value="${esc(s)}"${s === subScope ? ' selected' : ''}>${esc(subName(s) + (l ? ' · ' + l : ''))}</option>`; }).join('');
+  el.value = subScope;
+}
 // Components: everything, the sequence's components, or the focus plus its
-// direct neighbours.
+// direct neighbours. With a scope: its components, plus the components of other
+// subprojects they depend on or that depend on them, as context.
 function visibleComps() {
   if (seqFilter) return {ids: new Set([...seqScope(seqFilter).comps].filter(id => viewComp(id))), ctx: new Set()};
-  const ids = viewKeys('components').filter(id => showExternal || viewComp(id).kind !== 'external' || focus.has(id));
+  const ids = viewKeys('components').filter(id => (showExternal || viewComp(id).kind !== 'external' || focus.has(id)) && (inSub(id) || focus.has(id)));
+  if (!focus.size && subScope) {
+    const keep = new Set(ids), ctx = new Set();
+    for (const e of viewCompEdges().values()) {
+      if (keep.has(e.from) && !inSub(e.to)) ctx.add(e.to);
+      if (keep.has(e.to) && !inSub(e.from)) ctx.add(e.from);
+    }
+    for (const id of ctx) if (viewComp(id) && (showExternal || viewComp(id).kind !== 'external')) keep.add(id); else ctx.delete(id);
+    return {ids: keep, ctx};
+  }
   if (!focus.size) return {ids: new Set(ids), ctx: new Set()};
   const keep = new Set([...focus].filter(id => viewComp(id))), ctx = new Set();
   for (const e of viewCompEdges().values()) {
@@ -1902,7 +1933,8 @@ function visibleTypes() {
     ctx.forEach(id => keep.add(id));
     return {ids: keep, ctx};
   }
-  if (!focus.size) return ids.length > BIG_TYPES ? null : {ids: new Set(ids), ctx: new Set()};
+  const scoped = subScope ? ids.filter(id => inSub(viewType(id).comp)) : ids;
+  if (!focus.size) return scoped.length > BIG_TYPES ? null : {ids: new Set(scoped), ctx: new Set()};
   const keep = new Set(ids.filter(id => focus.has(viewType(id).comp))), ctx = new Set();
   for (const e of viewTypeEdges().values()) {
     if (keep.has(e.from) && !keep.has(e.to)) ctx.add(e.to);
@@ -2792,7 +2824,7 @@ $('connectBtn').addEventListener('click', () => {
 function glossEls() {
   const els = [], M = mode === 'asis' ? asIs : toBe, KA = asIs.vocabulary?.concepts || {}, KM = M.vocabulary?.concepts || {};
   const kids = mode === 'diff' ? union(Object.keys(KA), Object.keys(KM)) : Object.keys(KM);
-  const scope = seqFilter ? seqScope(seqFilter).comps : focus.size ? focus : null, inScope = c => !scope || scope.has(c);
+  const scope = seqFilter ? seqScope(seqFilter).comps : focus.size ? focus : null, inScope = c => (!scope || scope.has(c)) && (scope || inSub(c));
   const onlyLeaks = glossMode === 'leaks';
   const lk = new Map(leaks(M).map(l => [leakKey(l), l]));
   if (mode === 'diff') for (const l of leaks(asIs)) if (!lk.has(leakKey(l))) lk.set(leakKey(l), l);
@@ -4511,7 +4543,9 @@ function findPage() {
   const all = findings(), base = all.filter(f => f.state !== 'new'), byG = FIND.counts?.by_group;
   const minor = f => f.state === 'new' && (fWeight(f) ?? 100) < MINOR;
   const nw = all.filter(f => f.state === 'new'), nMinor = nw.filter(minor).length;
-  const pool = (findBase ? all : nw).filter(f => !findMinor || !minor(f));
+  const inS = f => !subScope || !Array.isArray(f.components) || !f.components.length || f.components.some(c => inSub(c));
+  const out = (findBase ? all : nw).filter(f => !inS(f)).length;
+  const pool = (findBase ? all : nw).filter(f => (!findMinor || !minor(f)) && inS(f));
   const cnt = g => g === 'all' ? pool.length : findBase || findMinor || !byG ? pool.filter(f => fGroup(f) === g).length : byG[g] ?? pool.filter(f => fGroup(f) === g).length;
   const gi = f => { const i = FGROUPS.findIndex(x => x[0] === fGroup(f)); return i < 0 ? FGROUPS.length : i; };
   const list = pool.filter(f => findGroup === 'all' || fGroup(f) === findGroup).sort((a, b) => (a.state !== 'new') - (b.state !== 'new')
@@ -4522,6 +4556,7 @@ function findPage() {
     <div class="row" style="gap:5px;flex-wrap:wrap;margin-bottom:6px">${chip('all', 'All')}${FGROUPS.filter(([g]) => findGroup === g || cnt(g)).map(([g, l]) => chip(g, l)).join('')}</div>
     <div class="row fsm" style="margin:0 0 10px"><span class="mute">Baseline: ${nA} accepted · ${nD} dismissed</span>${nA + nD ? `<button class="linkb" data-act="find.base">${findBase ? 'Hide them' : 'Show them'}</button>` : ''}</div>
     ${ratchetHTML()}
+    ${out ? `<div class="row fsm" style="margin:-4px 0 10px"><span class="mute">${out} finding${out === 1 ? '' : 's'} outside ${esc(subName(subScope))}</span><button class="linkb" data-act="sub.clear">Show all</button></div>` : ''}
     <div class="row fsm" style="margin:-4px 0 10px;gap:10px"><span class="mute">Sort by</span><button class="linkb"${findSort === 'weight' ? ' style="font-weight:600"' : ''} data-act="find.sort" data-s="weight" title="How much a finding matters: spread, repetition, where it occurs, fan-in and churn">weight</button><button class="linkb"${findSort === 'kind' ? ' style="font-weight:600"' : ''} data-act="find.sort" data-s="kind">kind</button><span class="spacer"></span>${nMinor ? `<label class="mute" title="Minor: weight below ${MINOR}"><input type="checkbox" data-act="find.minor"${findMinor ? ' checked' : ''}> Hide minor (${nMinor})</label>` : ''}</div>
     ${list.map(findCard).join('') || `<div class="empty">${all.length ? 'No findings here.' : 'No findings. The code passes every check.'}</div>`}`;
 }
@@ -5225,9 +5260,14 @@ const codeLink = (ref, line) => { const f = normPath(ref); return f ? `<a class=
 let ovSel = '', ovGroup = '';
 function ovGroups() {
   const m = mode === 'asis' ? asIs : toBe, ids = Object.keys(m.components);
-  const ext = ids.filter(id => m.components[id].kind === 'external'), int = ids.filter(id => m.components[id].kind !== 'external');
+  const subs = Object.keys(subprojects()), sp = id => m.components[id].subproject || '';
+  const ext = ids.filter(id => m.components[id].kind === 'external'), int = ids.filter(id => m.components[id].kind !== 'external' && (!subScope || sp(id) === subScope));
   const G = new Map(), of = {}, put = (gid, name, c) => { if (!G.has(gid)) G.set(gid, {id: gid, name, comps: []}); G.get(gid).comps.push(c); of[c] = gid; };
-  if (int.some(id => m.components[id].layer)) {
+  if (!subScope && subs.length > 1) {
+    // Several subprojects: one box each; double-click one to scope to it.
+    for (const s of subs) G.set('s:' + s, {id: 's:' + s, name: subName(s), comps: [], sub: s});
+    for (const id of int) put(sp(id) && subs.includes(sp(id)) ? 's:' + sp(id) : 's:', sp(id) && subs.includes(sp(id)) ? subName(sp(id)) : 'Shared', id);
+  } else if (int.some(id => m.components[id].layer)) {
     for (const l of m.layers || []) G.set('l:' + l.id, {id: 'l:' + l.id, name: l.name, comps: []});
     for (const id of int) { const l = m.components[id].layer; put(l ? 'l:' + l : 'l:', l ? layerName(m, l) : 'No layer', id); }
   } else {
@@ -5309,13 +5349,14 @@ function renderOverview() {
       <rect width="${n.width}" height="${n.height}" rx="9" fill="var(--panel)" stroke="${x.changed ? 'var(--chg)' : 'var(--line)'}" stroke-width="${x.changed ? 2.5 : 1.5}"/>
       <text x="12" y="25" font-size="14" font-weight="600" fill="var(--ink)">${esc(x.name)}</text>
       ${x.comps.length > 1 ? `<text class="ovx" x="${n.width - 12}" y="25" font-size="12" text-anchor="end" fill="var(--acc)" data-x="${esc(x.id)}">+ open</text>` : ''}
-      <text x="12" y="45" font-size="12" fill="var(--mute)">${x.comps.length} component${x.comps.length === 1 ? '' : 's'}${x.inner ? ` · ${x.inner} inner edge${x.inner === 1 ? '' : 's'}` : ''}</text></g>`);
+      <text x="12" y="45" font-size="12" fill="var(--mute)">${x.sub ? esc(subLabel(x.sub)) + ' · ' : ''}${x.comps.length} component${x.comps.length === 1 ? '' : 's'}${x.inner ? ` · ${x.inner} inner edge${x.inner === 1 ? '' : 's'}` : ''}</text></g>`);
   }
   el.innerHTML = `<svg viewBox="-30 -10 ${W + 60} ${H + 20}" preserveAspectRatio="xMidYMid meet"><defs><marker id="ovArrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--edge)"/></marker></defs>${frames.join('')}${edges}${nodes.join('')}</svg>`;
 }
 const ovToggle = id => { if (ovOpen.has(id)) ovOpen.delete(id); else ovOpen.add(id); renderOverview(); renderSide(); };
 function drillGroup(id) {
   const {G} = ovGroups(), x = G.get(id); if (!x) return;
+  if (x.sub) { setScope(x.sub); ovSel = ''; sel = null; view = 'overview'; return render(true); }
   ovGroup = id; ovSel = id; view = 'components'; sel = null; multi = [];
   setFocusIds(x.comps); render(true);
 }
@@ -5347,7 +5388,8 @@ function ovPage() {
 // Breadcrumb: where the current view sits between the overview and the code.
 function crumbPath() {
   if (!['overview', 'components', 'types', 'code'].includes(view)) return [];
-  const out = [{label: 'Overview', act: 'crumb.ov'}];
+  const out = [{label: 'Overview', act: subScope ? 'sub.top' : 'crumb.ov'}];
+  if (subScope) out.push({label: subName(subScope), act: 'crumb.ov'});
   if (view === 'overview') return out;
   const {G, of} = ovGroups();
   let comp = sel?.kind === 'comp' ? sel.id : sel?.kind === 'type' ? (toBe.types[sel.id] || asIs.types[sel.id])?.comp : view === 'code' && codeAt ? fileComp(codeAt.file) : null;
@@ -5371,6 +5413,8 @@ Object.assign(actions, {
   'code.reload': () => { if (codeAt) { delete CODE[codeAt.file]; codeShown = ''; renderCode(); } },
   'code.comp': e => { view = 'types'; sel = null; setFocusIds([e.dataset.id]); render(true); },
   'ov.drill': e => drillGroup(e.dataset.id),
+  'sub.clear': () => { setScope(''); render(true); renderSide(); },
+  'sub.top': () => { setScope(''); view = 'overview'; sel = null; ovSel = ''; render(true); renderSide(); },
   'ov.open': e => ovToggle(e.dataset.id),
   'crumb.ov': () => { view = 'overview'; sel = ovSel ? {kind: 'ovg', id: ovSel} : null; multi = []; render(); },
   'crumb.group': e => drillGroup(e.dataset.id),
@@ -5384,7 +5428,9 @@ function fromArchModel(j) {
   const m = {layers: j.layers || [], components: {}, types: {}, deps: [], notes: {}, sequences: {}, seedNotes: j.notes || {},
     policy: {default: j.policy?.default || 'allow', rules: (j.policy?.rules || []).map(r => ({...r})), enforcer: j.policy?.enforcer}};
   for (const [id, c] of Object.entries(j.components || {}))
-    m.components[id] = {name: c.name || id, path: c.path || '', layer: c.layer || '', kind: c.kind || 'internal', doc: c.doc || '', match: c.match};
+    m.components[id] = {name: c.name || id, path: c.path || '', layer: c.layer || '', kind: c.kind || 'internal', doc: c.doc || '', match: c.match,
+      subproject: typeof c.subproject === 'string' ? c.subproject : ''};
+  if (j.subprojects && typeof j.subprojects === 'object' && !Array.isArray(j.subprojects)) m.subprojects = clone(j.subprojects);
   for (const [id, t] of Object.entries(j.types || {}))
     m.types[id] = {name: t.name, comp: t.component, kind: t.kind, file: t.file ? t.file + (t.line ? ':' + t.line : '') : null, doc: t.doc || '',
       fields: (t.fields || []).map(f => f.ref ? {name: f.name, ref: f.ref, ptr: !!f.ptr, slice: !!f.many} : {name: f.name, type: f.type}),
@@ -5414,6 +5460,7 @@ function toArchModel(m) {
   }
   for (const [id, q] of Object.entries(m.sequences)) out.sequences[id] = {...q, messages: q.messages.map(x => ({...x}))};
   if (m.vocabulary) out.vocabulary = clone(m.vocabulary);
+  if (m.subprojects) out.subprojects = clone(m.subprojects);
   return out;
 }
 function loadModel(j, name) {
@@ -5467,7 +5514,7 @@ function renderGloss0() {
       <p>To start a target glossary, click a component and add a concept on its page. The plan then asks for the files.</p></div>`;
     return;
   }
-  const scope = (focus.size || seqFilter) ? visibleComps().ids : null, inScope = c => !scope || scope.has(c);
+  const scope = (focus.size || seqFilter || subScope) ? visibleComps().ids : null, inScope = c => !scope || scope.has(c);
   const KA = asIs.vocabulary?.concepts || {}, KM = M.vocabulary?.concepts || {};
   const ids = mode === 'diff' ? union(Object.keys(KA), Object.keys(KM)) : Object.keys(KM);
   const usage = usageOf(M), L = leaks(M);
@@ -5972,9 +6019,13 @@ function seqRequests(sid) {
 }
 const entryName = e => SCN?.entries?.[e]?.name || (e ? String(e).split(/[/.:#]/).filter(Boolean).pop() : 'Other sequences');
 // Sequences grouped by the entry points they run: [[entry, [sid]]]
+// A sequence is in scope when one of its participants is a component, or a
+// type of a component, of the scoped subproject.
+const seqInSub = sid => { if (!subScope) return true; const q = toBe.sequences[sid]; return !q || (q.participants || []).some(p => { const c = partComp(toBe, p); return c && inSub(c); }); };
+const seqIds = () => Object.keys(toBe.sequences).filter(seqInSub);
 function seqGroups() {
   const g = new Map();
-  for (const sid of Object.keys(toBe.sequences))
+  for (const sid of seqIds())
     for (const r of seqRequests(sid)) { const l = g.get(r.entry) || []; if (!l.includes(sid)) l.push(sid); g.set(r.entry, l); }
   return [...g].sort(([a], [b]) => !a - !b || entryName(a).localeCompare(entryName(b)));
 }
@@ -5982,7 +6033,7 @@ function seqOptions(cur) {
   const groups = seqGroups();
   const o = (sid, e) => { const q = toBe.sequences[sid], r = seqRequests(sid).find(x => x.entry === e), g = r?.verdict ? vGlyph(r.verdict) + ' ' : '';
     return `<option value="${esc(sid)}"${sid === cur ? ' selected' : ''}>${esc(g + (q.title || sid))}</option>`; };
-  if (groups.length < 2 && !SCN) return opts(Object.entries(toBe.sequences).map(([k, q]) => [k, q.title || k]), cur);
+  if (groups.length < 2 && !SCN) return opts(seqIds().map(k => [k, toBe.sequences[k].title || k]), cur);
   // A sequence that runs several entry points is listed under each; select the first copy only.
   let picked = false;
   return groups.map(([e, sids]) => `<optgroup label="${esc(entryName(e))}">${sids.map(sid => { const h = o(sid, e); if (sid !== cur) return h; if (picked) return h.replace(' selected', ''); picked = true; return h; }).join('')}</optgroup>`).join('');
@@ -6105,6 +6156,7 @@ const download = (name, text, type = 'text/plain') => { const a = document.creat
 const copyText = (text, what) => navigator.clipboard?.writeText(text).then(() => toast(`Copied ${what}.`), () => toast('Could not copy to the clipboard.'));
 function viewLink() {
   const p = new URLSearchParams({view, mode: mode === 'sugg' ? 'diff' : mode});
+  if (subScope) p.set('scope', subScope);
   if (focus.size) p.set('focus', [...focus].join(','));
   if (sel) p.set('sel', anchorOf(sel));
   if (view === 'seq' && seqLook === 'outline') p.set('look', 'outline');
@@ -6116,6 +6168,7 @@ function applyHash() {
   if (['components', 'types', 'seq', 'glossary', 'roles', 'overview', 'code', 'outline'].includes(p.get('view'))) view = p.get('view');
   if (['asis', 'tobe', 'diff'].includes(p.get('mode'))) mode = p.get('mode');
   seqLook = p.get('look') === 'outline' ? 'outline' : 'diagram';
+  setScope(p.get('scope') || '');
   if (p.get('focus')) setFocusIds(p.get('focus').split(','));
   if (p.get('sel')) sel = selOf(p.get('sel'));
   if (view === 'code') { if (sel?.kind === 'file') { const a = parseFileAnchor(sel.id); codeAt = {file: a.file, line: a.line}; } else view = 'components'; }
@@ -6441,8 +6494,9 @@ function render(forceLayout) {
   $('leafOpt').style.display = view === 'glossary' || view === 'seq' || codeView() || view === 'outline' ? 'none' : '';
   $('extOpt').style.display = view === 'components' || view === 'overview' || view === 'outline' ? '' : 'none';
   $('glossBox').style.display = view === 'glossary' ? '' : 'none';
+  renderSubSel();
   $('seqFilterBox').style.display = view === 'seq' || !Object.keys(toBe.sequences).length ? 'none' : '';
-  if (!toBe.sequences[curSeq]) curSeq = Object.keys(toBe.sequences)[0] || '';
+  if (!toBe.sequences[curSeq] || !seqInSub(curSeq)) curSeq = seqIds()[0] || '';
   plSync();
   $('seqSel').innerHTML = seqOptions(curSeq);
   $('stkOpt').style.display = view === 'components' && SCN?.concerns && Object.keys(SCN.concerns).length ? '' : 'none';
@@ -6475,6 +6529,7 @@ $('views').addEventListener('click', e => { const b = e.target.closest('[data-vi
 $('viewSel').addEventListener('change', e => { view = e.target.value; sel = null; render(); });
 $('modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; if (mode === 'sugg') SUG.active ||= pending()[0]?.id; render(); } });
 $('seqLook').addEventListener('click', e => { const b = e.target.closest('[data-look]'); if (b && b.dataset.look !== seqLook) { seqLook = b.dataset.look; seqVP.seq = null; render(); } });
+$('subSel').addEventListener('change', e => { setScope(e.target.value); sel = null; multi = []; e.target.blur(); render(true); renderSide(); });
 $('seqSel').addEventListener('change', e => { curSeq = e.target.value; if (seqFilter) seqFilter = curSeq; sel = null; e.target.blur(); render(); });
 $('undoBtn').addEventListener('click', () => undoRedo(true));
 $('redoBtn').addEventListener('click', () => undoRedo(false));

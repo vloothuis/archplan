@@ -75,7 +75,11 @@ def layers_of(config: dict) -> list:
         if not isinstance(comps, list) or not all(isinstance(c, str) for c in comps):
             raise GroupingError(f"config.json: layers.{x['name']}.components must be a list of strings")
         lid = x.get("id") if isinstance(x.get("id"), str) and x.get("id") else x["name"]
-        out.append({"id": lid, "name": x["name"], "components": comps})
+        sub = x.get("subproject")
+        from .subprojects import valid_id
+        if sub is not None and not valid_id(sub):
+            raise GroupingError(f"config.json: layers.{x['name']}.subproject must be a subproject id")
+        out.append({"id": lid, "name": x["name"], "components": comps, **({"subproject": sub} if sub else {})})
     return out
 
 
@@ -100,17 +104,20 @@ def config_layers(model: dict, config: dict) -> list:
     comps = sorted(c for c, v in (model.get("components") or {}).items()
                    if not (isinstance(v, dict) and v.get("kind") == "external"))
     spec_layer = {cid: by_key[s["layer"]]["id"] for cid, s in specs if s.get("layer")}
+    sub = {c: v.get("subproject") for c, v in (model.get("components") or {}).items() if isinstance(v, dict)}
     taken = {}
     for c in comps:
         if c in spec_layer:
             taken[c] = spec_layer[c]
             continue
         for x in layers:
+            if x.get("subproject") and sub.get(c) != x["subproject"]:
+                continue
             if any(c == p or wildcard(c, p) for p in x["components"]):
                 taken[c] = x["id"]
                 break
-    return [{"id": x["id"], "name": x["name"], "components": [c for c in comps if taken.get(c) == x["id"]]}
-            for x in layers]
+    return [{"id": x["id"], "name": x["name"], "components": [c for c in comps if taken.get(c) == x["id"]],
+             **({"subproject": x["subproject"]} if x.get("subproject") else {})} for x in layers]
 
 
 def is_test(path: str) -> bool:
@@ -173,8 +180,15 @@ def file_dependency_evidence(files: dict):
 def apply(model: dict, config: dict, root: Path) -> bool:
     """Apply config "components" and "layers" to model in place. Returns
     whether the model changed. Raises GroupingError for a malformed config."""
+    from .subprojects import assign
     specs = specs_of(config)
     changed = bool(specs) and regroup(model, specs, root)
+    changed = assign(model, config, root) or changed
+    subs = model.get("subprojects") or {}
+    for x in layers_of(config):
+        if x.get("subproject") and x["subproject"] not in subs:
+            raise GroupingError(f"config.json: layers.{x['name']}.subproject names {x['subproject']!r}, which is "
+                                f"not a subproject (known: {', '.join(sorted(subs)) or 'none'})")
     layers = config_layers(model, config)
     if layers:
         comps = model.get("components") or {}
@@ -185,7 +199,8 @@ def apply(model: dict, config: dict, root: Path) -> bool:
         for x in layers:
             for c in x["components"]:
                 comps[c]["layer"] = x["id"]
-        model["layers"] = [{"id": x["id"], "name": x["name"]} for x in layers]
+        model["layers"] = [{"id": x["id"], "name": x["name"], **({"subproject": x["subproject"]} if x.get("subproject") else {})}
+                           for x in layers]
         changed = True
     return changed
 

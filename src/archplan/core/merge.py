@@ -72,6 +72,11 @@ def prefixed(m: dict, prefix: str | None) -> dict:
         return ren.get(c, c) if isinstance(c, str) else c
 
     m["components"] = {ren[c]: v for c, v in comps.items()}
+    # The part's components belong to the subproject named by its prefix,
+    # unless config.json "subprojects" says otherwise (core/subprojects.py).
+    for v in m["components"].values():
+        if isinstance(v, dict) and v.get("kind") != "external":
+            v.setdefault("subproject", prefix)
     for d in m.get("dependencies") or []:
         if isinstance(d, dict):
             d["from"], d["to"] = r(d.get("from")), r(d.get("to"))

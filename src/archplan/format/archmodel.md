@@ -103,6 +103,7 @@ with a component path and `{ref}` with the base ref. All are optional.
 ## layers
 
 Ordered groups of components, outermost first. Used for grouping and colour.
+A layer with a `subproject` orders the components of that subproject only.
 
 ```json
 "layers": [{ "id": "web-ui", "name": "Web / UI layer" }]
@@ -126,6 +127,8 @@ The unit of dependency rules: a package, module, namespace, app or directory.
 - `path` is where a developer finds the code.
 - `match` lists the patterns the component covers (`**` matches any depth).
 - `kind` is `internal` (default) or `external` for third-party code.
+- `subproject` is the id of the subproject the component belongs to (see
+  [subprojects](#subprojects)). Optional.
 
 ## dependencies
 
@@ -632,6 +635,25 @@ not write this section.
 
 Review notes keyed by target: `type:<id>`, `comp:<id>`, `msg:<sequence>:<id>`.
 Notes in the target model become open questions in the plan.
+
+## subprojects
+
+Named parts of the repository, such as a server, a client and the spec they
+share. archplan writes this section from `subprojects` in
+`.archplan/config.json` and from export entries with a `prefix`; see
+[docs/subprojects.md](../../../docs/subprojects.md). An exporter may write
+`subproject` on components, but the config wins.
+
+```json
+"subprojects": {"go-server": {"name": "Go server", "kind": "server", "implements": "spec",
+                              "uses": ["go-domain"], "languages": ["go"], "components": 14}}
+```
+
+- `kind` is `server`, `client`, `library`, `tool`, `spec` or `other`.
+- `uses` lists the subprojects this one may depend on in code. Other
+  dependencies between subprojects are findings
+  (`boundaries.subproject_crossing`).
+- `languages` and `components` are computed.
 
 ## Mapping per language
 
