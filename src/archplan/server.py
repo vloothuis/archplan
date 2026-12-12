@@ -329,7 +329,9 @@ def make_handler(p: Project, store: Store):
                     from . import boundaries as bnd, dfd
                     with arch_lock:
                         if parts[3] == "confirm":
-                            out = {"entry": dfd.confirm(p, parts[2])}
+                            if not isinstance(b.get("fingerprint"), str):
+                                raise ValueError("fingerprint: the fingerprint of the entry as shown")
+                            out = {"entry": dfd.confirm(p, parts[2], b["fingerprint"])}
                         else:
                             bs = bnd.Boundaries(p.dir)
                             if parts[3] == "reject" and bs.get(parts[2])["status"] != "proposed":

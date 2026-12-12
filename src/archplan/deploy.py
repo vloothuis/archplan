@@ -98,7 +98,8 @@ def config_files(root: Path, exclude=None) -> list:
 # `services`. No anchors, aliases, tags or merge keys, so a hostile file
 # cannot make it expand anything.
 
-KEY = re.compile(r'^("(?:[^"\\]|\\.)*"|\'[^\']*\'|[^\s#:"\'][^:#]*?)\s*:(?:\s+(.*))?$')
+KEY = re.compile(r'^("(?:[^"\\]|\\.)*"|\'[^\']*\'|[^\s#:"\'][^:#]*):(?:\s+(.*))?$')
+MAX_LINE = 4096  # longer lines are cut before any regex sees them
 MAX_DEPTH = 12
 
 
@@ -129,7 +130,7 @@ def scalar(s: str):
 def yaml_lines(text: str) -> list:
     out = []
     for raw in text.split("\n")[:20_000]:
-        line = _strip_comment(raw.rstrip("\r"))
+        line = _strip_comment(raw.rstrip("\r")[:MAX_LINE])
         if not line.strip() or line.strip() in ("---", "..."):
             continue
         out.append((len(line) - len(line.lstrip(" ")), line.strip()))
@@ -169,7 +170,7 @@ def _map(lines, i, indent, depth):
         i += 1
         if not m:
             continue
-        key = scalar(m.group(1))
+        key = scalar(m.group(1).rstrip())
         out[key], i = _value(lines, i, indent, (m.group(2) or "").strip(), depth)
     while i < len(lines) and lines[i][0] > indent:  # lines this reader does not understand
         i += 1
@@ -226,10 +227,12 @@ def dockerfile_command(text: str) -> tuple:
     lines = text.split("\n")
     i = 0
     while i < len(lines):
-        line, n = lines[i].rstrip("\r"), i + 1
-        while line.endswith("\\") and i + 1 < len(lines):
+        parts, n = [lines[i].rstrip("\r")[:MAX_LINE]], i + 1
+        while parts[-1].endswith("\\") and i + 1 < len(lines) and len(parts) < 200:
             i += 1
-            line = line[:-1] + " " + lines[i].strip()
+            parts[-1] = parts[-1][:-1]
+            parts.append(lines[i].strip()[:MAX_LINE])
+        line = " ".join(parts)
         i += 1
         m = re.match(r"^\s*(FROM|CMD|ENTRYPOINT)\s+(.*)$", line, re.I)
         if not m:
@@ -254,9 +257,9 @@ def dockerfile_command(text: str) -> tuple:
 def procfile(text: str) -> list:
     out = []
     for n, line in enumerate(text.split("\n"), 1):
-        m = re.match(r"^([A-Za-z0-9_-]+):\s*(.+?)\s*$", line.rstrip("\r"))
-        if m:
-            out.append((m.group(1), m.group(2), n))
+        m = re.match(r"^([A-Za-z0-9_-]{1,100}):(.*)$", line[:MAX_LINE])
+        if m and m.group(2).strip():
+            out.append((m.group(1), m.group(2).strip(), n))
     return out
 
 
@@ -264,7 +267,7 @@ def toml_section(text: str, names: tuple) -> list:
     """[(key, value, line)] of string assignments in the given [sections]."""
     out, on = [], False
     for n, line in enumerate(text.split("\n"), 1):
-        s = line.strip()
+        s = line[:MAX_LINE].strip()
         if s.startswith("["):
             on = s.strip("[] ") in names
             continue
@@ -349,8 +352,9 @@ class Resolver:
                 return c
         return None
 
-    def files(self, cmd, cwd: str = "") -> list:
-        """The repository files a command names."""
+    def files(self, cmd, cwd: str = "", depth: int = 0) -> list:
+        """The repository files a command names. A script name expands to its
+        target, at most 3 levels deep, so scripts that name each other end."""
         ws = words(cmd)
         out = []
         for i, w in enumerate(ws[:40]):
@@ -361,7 +365,7 @@ class Resolver:
             if i and ws[i - 1] == "-m":
                 f = self.module(w, main=True)
             elif w in self.scripts and self.scripts[w] != w:
-                f = self.files(self.scripts[w], cwd)
+                f = self.files(self.scripts[w], cwd, depth + 1) if depth < 3 else []
                 out += f
                 continue
             elif w.endswith(CODE_EXT) or "/" in w:

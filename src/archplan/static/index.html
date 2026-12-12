@@ -3312,7 +3312,7 @@ function dfdSVG() {
 function dfdEntryHTML(e) {
   const st = e.status === 'confirmed' ? '<span class="pill add">confirmed</span>' : `<span class="pill warn">proposed${e.by ? ' by ' + esc(e.by) : ''}</span>`;
   const btn = e.status === 'confirmed' ? `<button class="btn" data-act="dfd.remove" data-id="${esc(e.id)}">Remove</button>`
-    : `<button class="btn primary" data-act="dfd.confirm" data-id="${esc(e.id)}">Confirm</button><button class="btn" data-act="dfd.reject" data-id="${esc(e.id)}">Reject</button>`;
+    : `<button class="btn primary" data-act="dfd.confirm" data-id="${esc(e.id)}" data-fp="${esc(e.fingerprint || '')}">Confirm</button><button class="btn" data-act="dfd.reject" data-id="${esc(e.id)}">Reject</button>`;
   const n = DFD.flows.filter(f => (e.confirmed_flows || []).includes(f.id) || (f.boundary.unconfirmed || []).some(x => x.id === e.id)).length;
   return `<div class="dsec" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><b>${esc(e.name)}</b><div class="row" style="margin:2px 0;flex-wrap:wrap"><span class="pill ${e.kind === 'trusted' ? 'add' : 'acc'}">${e.kind === 'trusted' ? 'trusted hop' : 'boundary'}</span>${st}<span class="spacer"></span>${btn}</div>
     <div class="mono mute" style="font-size:12px">${esc(e.id)} · ${(e.flows || []).map(f => esc(f.from) + ' → ' + esc(f.to)).join('; ')} · ${plural(n, 'flow')}</div>
@@ -3344,7 +3344,7 @@ function dfdPage() {
     ${[...(DFD.notes || []), ...(DFD.warnings || [])].length ? `<ul class="breaks">${[...DFD.notes, ...DFD.warnings].map(x => `<li class="mute">${esc(x)}</li>`).join('')}</ul>` : ''}`;
 }
 Object.assign(actions, {
-  'dfd.confirm': e => dfdCall('POST', `/api/boundaries/${encodeURIComponent(e.dataset.id)}/confirm`, {}, 'confirm the entry'),
+  'dfd.confirm': e => dfdCall('POST', `/api/boundaries/${encodeURIComponent(e.dataset.id)}/confirm`, {fingerprint: e.dataset.fp}, 'confirm the entry'),
   'dfd.reject': e => dfdCall('POST', `/api/boundaries/${encodeURIComponent(e.dataset.id)}/reject`, {}, 'reject the entry'),
   'dfd.remove': e => { if (confirm('Remove this confirmed entry? Its flows go back to the worst case.')) dfdCall('POST', `/api/boundaries/${encodeURIComponent(e.dataset.id)}/remove`, {}, 'remove the entry'); },
   'dfd.flow': e => { dfdOpen = dfdOpen === e.dataset.id ? null : e.dataset.id; renderSide(); },

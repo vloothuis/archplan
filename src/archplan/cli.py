@@ -422,14 +422,16 @@ def cmd_boundaries(a):
     try:
         if a.action == "confirm":
             e = dfd.confirm(p, a.id or die("confirm needs an entry id"))
-            return print(f"Confirmed {e['id']} for {len(e['confirmed_flows'])} flow(s).")
+            print(dfd.entries_text([e], []))
+            return print(f"Confirmed {e['id']} as shown above, for these flows:\n  "
+                         + "\n  ".join(e["confirmed_flows"]))
         if a.action in ("reject", "remove"):
             e = store.get(a.id or die(f"{a.action} needs an entry id"))
             if a.action == "reject" and e["status"] != "proposed":
                 die(f"{e['id']} is confirmed; use remove")
             store.remove(e["id"])
             return print(f"Removed {e['id']}.")
-    except (NotFound, boundaries.BoundaryError, ProjectError) as e:
+    except (NotFound, boundaries.BoundaryError, boundaries.Conflict, ProjectError) as e:
         die(str(e).strip("'\""))
     entries, warnings = store.entries()
     print(json.dumps({"entries": entries, "warnings": warnings}, indent=2, ensure_ascii=False) if a.json

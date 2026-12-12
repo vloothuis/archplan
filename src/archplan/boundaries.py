@@ -32,9 +32,11 @@ not fit are left out with a warning."""
 from __future__ import annotations
 
 import fnmatch
+import hashlib
+import json
 import re
 
-from .core.store import JsonStore, NotFound, stamp
+from .core.store import Conflict, JsonStore, NotFound, stamp
 
 KINDS = ("boundary", "trusted")
 CONTROLS = ("authentication", "encryption", "validation")
@@ -139,6 +141,12 @@ def clean(data) -> tuple:
     return entries, warnings
 
 
+def fingerprint(entry: dict) -> str:
+    """A short hash of an entry as stored. The editor sends the one it shows
+    with a confirm, so a change made in between (by the agent) is refused."""
+    return hashlib.sha256(json.dumps(entry, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
 def matches(entry: dict, flow: dict) -> bool:
     return any(fnmatch.fnmatchcase(flow["from"], f["from"]) and fnmatch.fnmatchcase(flow["to"], f["to"])
                for f in entry.get("flows") or [])
@@ -210,10 +218,14 @@ class Boundaries(JsonStore):
             return e
         return self._put(fn)
 
-    def confirm(self, eid: str, flow_ids: list) -> dict:
+    def confirm(self, eid: str, flow_ids: list, expect: str | None = None) -> dict:
+        """Confirm an entry for flow_ids. With expect, only when the stored
+        entry still has that fingerprint."""
         def fn(cur):
             for i, x in enumerate(cur):
                 if x["id"] == eid:
+                    if expect is not None and fingerprint(x) != expect:
+                        raise Conflict(f"{eid} changed since you looked at it; review it again")
                     cur[i] = check({**x, "status": "confirmed", "by": "human", "confirmed": stamp(),
                                     "confirmed_flows": flow_ids})
                     return cur[i]

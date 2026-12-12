@@ -372,7 +372,7 @@ def for_project(p) -> dict:
     entries, warnings = bnd.Boundaries(p.dir).entries()
     out = build(model, p.root, p.exclude, entries)
     out["warnings"] = warnings + out["warnings"]
-    out["entries"] = entries
+    out["entries"] = [{**e, "fingerprint": bnd.fingerprint(e)} for e in entries]
     return out
 
 
@@ -419,15 +419,18 @@ def matched(d: dict, entry: dict) -> list:
     return [f["id"] for f in d["flows"] if bnd.matches(entry, f)]
 
 
-def confirm(p, eid: str) -> dict:
+def confirm(p, eid: str, expect: str | None = None) -> dict:
     """Confirm an entry for the flows it matches now. Only a person does this
-    (the editor or the CLI); the agent proposes."""
+    (the editor or the CLI); the agent proposes. expect is the fingerprint of
+    the entry the person saw: the confirm is refused when it changed since."""
     store = bnd.Boundaries(p.dir)
     entry = store.get(eid)
+    if expect is not None and bnd.fingerprint(entry) != expect:
+        raise bnd.Conflict(f"{eid} changed since you looked at it; review it again")
     flows = matched(for_project(p), entry)
     if not flows:
         raise bnd.BoundaryError(f"{eid} matches no flow of the data flow diagram; fix its flows first")
-    return store.confirm(eid, flows)
+    return store.confirm(eid, flows, bnd.fingerprint(entry))
 
 
 def save(p, entry: dict) -> dict:

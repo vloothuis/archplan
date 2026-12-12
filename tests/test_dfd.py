@@ -254,6 +254,24 @@ class BoundaryTest(Fixture):
         self.assertEqual((b["state"], b["source"], b["name"]), ("declared", "config", "Internet edge"))
         self.assertEqual([c["kind"] for c in b["controls"]], ["encryption"])
 
+    def test_confirm_refuses_a_changed_entry(self):
+        self.store().propose([{"id": "app-db", "kind": "trusted", "description": "private subnet",
+                               "flows": [{"from": "process:web", "to": "store:db"}]}])
+        shown = next(e for e in self.dfd()["entries"] if e["id"] == "app-db")["fingerprint"]
+        self.store().propose([{"id": "app-db", "kind": "trusted", "description": "private subnet",
+                               "flows": [{"from": "*", "to": "*"}]}])  # the agent widens it after the human looked
+        with self.assertRaises(boundaries.Conflict):
+            dfd.confirm(self.p, "app-db", shown)
+        self.assertEqual(self.store().get("app-db")["status"], "proposed")
+        now = next(e for e in self.dfd()["entries"] if e["id"] == "app-db")["fingerprint"]
+        self.assertEqual(dfd.confirm(self.p, "app-db", now)["status"], "confirmed")
+
+    def test_script_loop_and_long_lines(self):
+        (self.root / "pyproject.toml").write_text('[project.scripts]\na = "b"\nb = "a"\n')
+        (self.root / "Procfile").write_text("web: a\n" + "x" * 100000 + "\n")
+        u = deploy.units(self.root, model())
+        self.assertIn("web", {x["name"] for x in u["units"]})
+
     def test_remove_and_not_found(self):
         self.store().propose([{"id": "x", "flows": [{"from": "a", "to": "b"}]}])
         with self.assertRaises(boundaries.BoundaryError):
