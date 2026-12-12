@@ -160,7 +160,7 @@ pre.raw{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
 #stage{flex:1;position:relative;min-width:0;background:var(--panel);display:flex;flex-direction:column}
 #toolbar{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;padding:6px 8px;min-width:0;border-bottom:1px solid var(--line);background:var(--panel);position:relative;z-index:20}
 #canvas{position:relative;flex:1;min-height:0}
-#cy,#seq,#roles,#code,#overview,#outline{position:absolute;inset:0}#overview svg{width:100%;height:100%}#overview .ovn{cursor:pointer}#overview .ovn.on rect{stroke:var(--acc);stroke-width:2.5}
+#cy,#seq,#roles,#code,#overview,#outline{position:absolute;inset:0}#overview svg{width:100%;height:100%}#overview .ovn,#overview .ovc,#overview .ovx{cursor:pointer}#overview .ovn.on rect,#overview .ovc.on rect{stroke:var(--acc);stroke-width:2.5}#overview .ovf.on>rect{stroke:var(--acc)}#overview .ovx:hover{text-decoration:underline}
 #code{top:40px;overflow:auto;background:var(--panel);font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;border-top:1px solid var(--line)}
 .code-h{position:sticky;top:0;display:flex;gap:8px;align-items:center;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--line);font-family:system-ui,sans-serif;font-size:13px;z-index:2}
 .code-b{padding:4px 0 60px}.cl{display:flex;align-items:baseline;white-space:pre;cursor:pointer;min-width:max-content}.cl:hover{background:var(--soft)}
@@ -4168,7 +4168,25 @@ async function findCall(id, what, body, label) {
   catch (err) { toast(`Could not ${label}: ${err.message}`); }
 }
 // Compact evidence, per kind; anything else as key/value pairs.
-const fileTo = (a, b) => `<li class="mono"><span title="${esc(a || '')}">${esc(baseName(a))}</span>${b ? ` → <span title="${esc(b)}">${esc(baseName(b))}</span>` : ''}</li>`;
+// A file name that opens the Code view when the as-is model knows the file.
+const fileRef = (p, line) => { const f = normPath(p); return knownFiles().has(f) ? `<a class="linkb" title="${esc(p)}" data-act="code.open" data-file="${esc(f)}" data-line="${line || lineOfRef(p) || ''}">${esc(baseName(p))}</a>` : `<span title="${esc(p || '')}">${esc(baseName(p))}</span>`; };
+const fileTo = (a, b) => `<li class="mono">${fileRef(a)}${b ? ` → ${fileRef(b)}` : ''}</li>`;
+// The files a finding's evidence names, at any depth: strings like path or
+// path:line, and objects with a file (and line) field. Only files the model knows.
+function evFiles(v, out = new Map(), depth = 0) {
+  if (v == null || out.size >= 20 || depth > 6) return out;
+  if (typeof v === 'string') { const f = normPath(v); if (knownFiles().has(f)) out.set(f + ':' + lineOfRef(v), {f, line: lineOfRef(v)}); }
+  else if (Array.isArray(v)) v.slice(0, 200).forEach(x => evFiles(x, out, depth + 1));
+  else if (typeof v === 'object') {
+    if (typeof v.file === 'string') { const f = normPath(v.file), n = Number.isInteger(v.line) && v.line > 0 ? v.line : lineOfRef(v.file); if (knownFiles().has(f)) out.set(f + ':' + n, {f, line: n}); }
+    for (const x of Object.values(v).slice(0, 50)) if (x && typeof x === 'object') evFiles(x, out, depth + 1);
+  }
+  return out;
+}
+function evCode(f, max) {
+  const all = [...evFiles(f.evidence).values()], fs = all.slice(0, max);
+  return fs.length ? `<div class="fsm" style="margin-top:4px"><span class="mute">Code:</span> ${fs.map(x => `<a class="linkb mono" data-act="code.open" data-file="${esc(x.f)}" data-line="${x.line || ''}">${esc(baseName(x.f))}${x.line ? ':' + x.line : ''}</a>`).join(', ')}${all.length > max ? ` <span class="mute">+${all.length - max}</span>` : ''}</div>` : '';
+}
 const more = (n, k) => n > k ? `<li class="mute">… ${n - k} more</li>` : '';
 const fld = (t, i) => `<span class="fld" style="background:${FLDBG[i % FLDBG.length]}">${esc(t)}</span>`;
 function evShort(v) {
@@ -4180,11 +4198,12 @@ function evShort(v) {
 // Evidence comes from detectors, some of them the repository's own: any field may
 // have any JSON type, so every branch checks the shape before it maps a list.
 const objs = x => Array.isArray(x) ? x.filter(v => v && typeof v === 'object' && !Array.isArray(v)) : [];
-function evHTML(f, full) {
+function evHTML(f, full) { return evBody(f, full) + evCode(f, full ? 20 : 4); }
+function evBody(f, full) {
   let e = f.evidence && typeof f.evidence === 'object' && !Array.isArray(f.evidence) ? f.evidence : {};
   const k = f.kind || '', N = full ? 12 : 4;
   if (k === 'profile.rule' && Array.isArray(e.breaks)) { const bs = objs(e.breaks); return `<ul class="fev">${bs.slice(0, N).map(b => fileTo(b.from, b.to)).join('')}${more(bs.length, N)}</ul>`; }
-  if (k === 'profile.pair' && Array.isArray(e.missing)) return `<ul class="fev">${objs(e.missing).slice(0, N).map(m => `<li><span class="mono">${esc(baseName(m.file))}</span> <span class="mute">needs ${esc(m.needs)}</span></li>`).join('')}${more(e.missing.length, N)}</ul>`;
+  if (k === 'profile.pair' && Array.isArray(e.missing)) return `<ul class="fev">${objs(e.missing).slice(0, N).map(m => `<li><span class="mono">${fileRef(m.file)}</span> <span class="mute">needs ${esc(m.needs)}</span></li>`).join('')}${more(e.missing.length, N)}</ul>`;
   if (k === 'structure.cycle' && Array.isArray(e.cycle) && e.cycle.length) {
     const c = e.cycle, cut = e.cut && typeof e.cut === 'object' ? e.cut : null;
     return `${full || !/→/.test(f.title || '') ? `<div><b>${c.map(cn).map(esc).join(' → ')} → ${esc(cn(c[0]))}</b></div>` : ''}${cut ? `<div class="mute fsm">Cheapest cut: ${esc(cn(cut.from))} → ${esc(cn(cut.to))}${cut.weight != null ? `, ${plural(cut.weight, 'reference')}` : ''}.</div>` : ''}`;
@@ -4840,6 +4859,15 @@ const normPath = s => String(s || '').replace(/\\/g, '/').replace(/^(\.\/)+/, ''
 const lineOfRef = s => { const r = /:(\d+)$/.exec(String(s || '')); return r ? +r[1] : 0; };
 const parseFileAnchor = id => { const i = String(id).lastIndexOf('#L'), n = i < 0 ? NaN : +String(id).slice(i + 2); return Number.isInteger(n) && n > 0 ? {file: id.slice(0, i), line: n} : {file: id, line: 0}; };
 let codeAt = null, codeShown = '';
+let KF = null, KFfor = null;
+// Files of the as-is model: its files map, type files and import sites.
+function knownFiles() {
+  if (KF && KFfor === META) return KF;
+  KFfor = META; KF = new Set(Object.keys(META.files || {}).map(normPath));
+  for (const t of Object.values(asIs.types)) if (t.file) KF.add(normPath(t.file));
+  for (const d of asIs.deps) for (const x of d.evidence || []) KF.add(normPath(x));
+  return KF;
+}
 const CODE = {};
 function fileComp(f) {
   const x = META.files?.[f]?.component;
@@ -4868,10 +4896,15 @@ async function loadCode(f) {
   catch (err) { CODE[f] = {error: err.message}; }
   if (view === 'code' && codeAt?.file === f) renderCode();
 }
-function editorLink(base, f, line) {
+// Editors the Code view can open a file in; the choice is kept in localStorage (archplan.editor).
+const EDITORS = [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['zed', 'Zed'], ['idea', 'JetBrains'], ['none', 'No editor link']];
+let editorKind = EDITORS.some(([k]) => k === localStorage.getItem('archplan.editor')) ? localStorage.getItem('archplan.editor') : 'vscode';
+function editorLink(base, f, line, kind = editorKind) {
   const b = String(base || '').replace(/\\/g, '/').replace(/\/+$/, '');
-  const p = (b.startsWith('/') ? b : '/' + b) + '/' + f;
-  return 'vscode://file' + p.split('/').map(encodeURIComponent).join('/').replace(/^\/([A-Za-z])%3A/, '/$1:') + (line ? ':' + line : '');
+  const p = ((b.startsWith('/') ? b : '/' + b) + '/' + f).split('/').map(encodeURIComponent).join('/').replace(/^\/([A-Za-z])%3A/, '/$1:');
+  if (kind === 'idea') return 'idea://open?file=' + encodeURIComponent(decodeURIComponent(p)) + (line ? '&line=' + line : '');
+  if (kind === 'none') return '';
+  return `${kind === 'cursor' ? 'cursor' : kind === 'zed' ? 'zed' : 'vscode'}://file${p}${line ? ':' + line : ''}`;
 }
 function renderCode() {
   const el = $('code'); el.textContent = '';
@@ -4888,10 +4921,12 @@ function renderCode() {
     const d = document.createElement('div'); d.className = 'rempty'; d.textContent = c.error; el.append(d); return;
   }
   if (c.stale) head.insertAdjacentHTML('beforeend', '<span class="pill warn" title="The file changed after the last export; marked lines may be off">changed since export</span>');
-  const a = document.createElement('a'); a.className = 'btn'; a.textContent = 'Open in editor'; a.title = 'Open in VS Code';
-  a.setAttribute('href', editorLink(c.base, f, codeAt.line));
+  const ed = document.createElement('select'); ed.title = 'Editor to open files in'; ed.innerHTML = opts(EDITORS, editorKind);
+  ed.addEventListener('change', () => { editorKind = ed.value; localStorage.setItem('archplan.editor', editorKind); renderCode(); });
+  const href = editorLink(c.base, f, codeAt.line);
+  if (href) { const a = document.createElement('a'); a.className = 'btn'; a.textContent = 'Open in editor'; a.title = 'Open in ' + EDITORS.find(([k]) => k === editorKind)[1]; a.setAttribute('href', href); head.append(a); }
   const r = document.createElement('button'); r.className = 'btn'; r.textContent = 'Reload'; r.dataset.act = 'code.reload';
-  head.append(a, r); el.append(head);
+  head.append(ed, r); el.append(head);
   const threadLines = new Map();
   for (const t of threads) { const p = t.anchor?.startsWith('file:') && parseFileAnchor(t.anchor.slice(5)); if (p && p.file === f && p.line) threadLines.set(p.line, (threadLines.get(p.line) || 0) + 1); }
   const body = document.createElement('div'); body.className = 'code-b';
@@ -4982,11 +5017,30 @@ function ovData() {
   }
   return {m, G, E, of};
 }
+// Groups opened in place: their components show inside a frame, the other groups stay boxes.
+const ovOpen = new Set();
+function ovVisible() {
+  const {m, G, of} = ovGroups(), vis = c => ovOpen.has(of[c]) ? 'c:' + c : of[c], E = new Map();
+  const edges = mode === 'diff' ? viewCompEdges() : compEdges(m);
+  for (const e of edges.values()) {
+    if (!of[e.from] || !of[e.to]) continue;
+    const a = vis(e.from), b = vis(e.to); if (a === b) continue;
+    const k = a + '\u0001' + b;
+    if (!E.has(k)) E.set(k, {from: a, to: b, weight: 0, changed: false, bad: 0});
+    const x = E.get(k); x.weight += edgeCount(e); if (mode === 'diff' && D.cedge[e.key]) x.changed = true; if (!allowed(toBe, e.from, e.to)) x.bad++;
+  }
+  return {m, G, E};
+}
 function renderOverview() {
-  const el = $('overview'), {G, E} = ovData();
+  const el = $('overview'), {G} = ovData(), {m, E} = ovVisible();
+  for (const id of [...ovOpen]) if (!G.has(id)) ovOpen.delete(id);
   if (!G.size) { el.innerHTML = '<div class="rempty">No components in this model.</div>'; return; }
-  const g = new dagre.graphlib.Graph(); g.setGraph({rankdir: 'TB', nodesep: 40, ranksep: 70, marginx: 20, marginy: 20}); g.setDefaultEdgeLabel(() => ({}));
-  for (const x of G.values()) g.setNode(x.id, {width: Math.max(150, 9 * x.name.length + 40), height: 62});
+  const g = new dagre.graphlib.Graph({compound: true}); g.setGraph({rankdir: 'TB', nodesep: 40, ranksep: 70, marginx: 20, marginy: 20}); g.setDefaultEdgeLabel(() => ({}));
+  for (const x of G.values()) {
+    if (!ovOpen.has(x.id)) { g.setNode(x.id, {width: Math.max(150, 9 * x.name.length + 60), height: 62}); continue; }
+    g.setNode(x.id, {paddingTop: 34, paddingLeft: 14, paddingRight: 14, paddingBottom: 14});
+    for (const c of x.comps) { g.setNode('c:' + c, {width: Math.max(120, 8 * cname(m, c).length + 30), height: 40}); g.setParent('c:' + c, x.id); }
+  }
   for (const e of E.values()) g.setEdge(e.from, e.to);
   dagre.layout(g);
   const W = g.graph().width || 400, H = g.graph().height || 300;
@@ -4994,36 +5048,57 @@ function renderOverview() {
   const edges = [...E.values()].map(e => {
     const pts = g.edge(e.from, e.to).points, d = 'M' + pts.map(p => `${p.x},${p.y}`).join('L'), mid = pts[Math.floor(pts.length / 2)];
     const c = col(e.bad ? 'bad' : e.changed ? 'chg' : '');
-    return `<g class="ove" data-from="${esc(e.from)}" data-to="${esc(e.to)}"><path d="${d}" fill="none" stroke="${c}" stroke-width="${Math.min(6, 1 + Math.log2(1 + e.weight))}" marker-end="url(#ovArrow)"/>
+    return `<g class="ove"><path d="${d}" fill="none" stroke="${c}" stroke-width="${Math.min(6, 1 + Math.log2(1 + e.weight))}" marker-end="url(#ovArrow)"/>
       <text x="${mid.x + 6}" y="${mid.y - 4}" font-size="11" fill="${c}">${e.weight}${e.bad ? ` · ${e.bad} not allowed` : ''}</text></g>`;
   }).join('');
-  const nodes = [...G.values()].map(x => {
-    const n = g.node(x.id), on = ovSel === x.id;
-    return `<g class="ovn${on ? ' on' : ''}" data-g="${esc(x.id)}" transform="translate(${n.x - n.width / 2},${n.y - n.height / 2})"><title>Double-click to see its components</title>
+  const frames = [], nodes = [];
+  for (const x of G.values()) {
+    const n = g.node(x.id), on = ovSel === x.id, X = n.x - n.width / 2, Y = n.y - n.height / 2;
+    if (ovOpen.has(x.id)) {
+      frames.push(`<g class="ovf${on ? ' on' : ''}" data-g="${esc(x.id)}" transform="translate(${X},${Y})"><rect width="${n.width}" height="${n.height}" rx="11" fill="var(--soft)" stroke="${x.changed ? 'var(--chg)' : 'var(--line)'}" stroke-dasharray="5 4" stroke-width="1.5"/>
+        <text x="12" y="22" font-size="13" font-weight="600" fill="var(--ink)">${esc(x.name)}</text><text class="ovx" x="${n.width - 12}" y="22" font-size="12" text-anchor="end" fill="var(--acc)" data-x="${esc(x.id)}">− close</text></g>`);
+      for (const c of x.comps) {
+        const k = g.node('c:' + c), st = mode === 'diff' ? D.comp[c] : '';
+        nodes.push(`<g class="ovc${sel?.kind === 'comp' && sel.id === c ? ' on' : ''}" data-c="${esc(c)}" transform="translate(${k.x - k.width / 2},${k.y - k.height / 2})"><title>Double-click to see its types</title>
+          <rect width="${k.width}" height="${k.height}" rx="7" fill="var(--panel)" stroke="${st ? 'var(--chg)' : 'var(--line)'}" stroke-width="${st ? 2 : 1.2}"/>
+          <text x="10" y="25" font-size="13" fill="var(--ink)">${esc(cname(m, c))}</text></g>`);
+      }
+      continue;
+    }
+    nodes.push(`<g class="ovn${on ? ' on' : ''}" data-g="${esc(x.id)}" transform="translate(${X},${Y})"><title>Double-click to see its components</title>
       <rect width="${n.width}" height="${n.height}" rx="9" fill="var(--panel)" stroke="${x.changed ? 'var(--chg)' : 'var(--line)'}" stroke-width="${x.changed ? 2.5 : 1.5}"/>
       <text x="12" y="25" font-size="14" font-weight="600" fill="var(--ink)">${esc(x.name)}</text>
-      <text x="12" y="45" font-size="12" fill="var(--mute)">${x.comps.length} component${x.comps.length === 1 ? '' : 's'}${x.inner ? ` · ${x.inner} inner edge${x.inner === 1 ? '' : 's'}` : ''}</text></g>`;
-  }).join('');
-  el.innerHTML = `<svg viewBox="-30 -10 ${W + 60} ${H + 20}" preserveAspectRatio="xMidYMid meet"><defs><marker id="ovArrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--edge)"/></marker></defs>${edges}${nodes}</svg>`;
+      ${x.comps.length > 1 ? `<text class="ovx" x="${n.width - 12}" y="25" font-size="12" text-anchor="end" fill="var(--acc)" data-x="${esc(x.id)}">+ open</text>` : ''}
+      <text x="12" y="45" font-size="12" fill="var(--mute)">${x.comps.length} component${x.comps.length === 1 ? '' : 's'}${x.inner ? ` · ${x.inner} inner edge${x.inner === 1 ? '' : 's'}` : ''}</text></g>`);
+  }
+  el.innerHTML = `<svg viewBox="-30 -10 ${W + 60} ${H + 20}" preserveAspectRatio="xMidYMid meet"><defs><marker id="ovArrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--edge)"/></marker></defs>${frames.join('')}${edges}${nodes.join('')}</svg>`;
 }
+const ovToggle = id => { if (ovOpen.has(id)) ovOpen.delete(id); else ovOpen.add(id); renderOverview(); renderSide(); };
 function drillGroup(id) {
   const {G} = ovGroups(), x = G.get(id); if (!x) return;
   ovGroup = id; ovSel = id; view = 'components'; sel = null; multi = [];
   setFocusIds(x.comps); render(true);
 }
 $('overview').addEventListener('click', e => {
-  const n = e.target.closest('.ovn'); ovSel = n ? n.dataset.g : ''; sel = n ? {kind: 'ovg', id: ovSel} : null;
-  $('overview').querySelectorAll('.ovn').forEach(x => x.classList.toggle('on', x === n));  // no re-render: a double-click must land on the same box
+  const x = e.target.closest('.ovx'); if (x) return ovToggle(x.dataset.x);
+  const c = e.target.closest('.ovc'), n = c ? null : e.target.closest('.ovn, .ovf');
+  ovSel = n ? n.dataset.g : ''; sel = c ? {kind: 'comp', id: c.dataset.c} : n ? {kind: 'ovg', id: ovSel} : null;
+  // no re-render: a double-click must land on the same box
+  $('overview').querySelectorAll('.ovn, .ovf, .ovc').forEach(y => y.classList.toggle('on', y === n || y === c));
   renderSide();
 });
-$('overview').addEventListener('dblclick', e => { const n = e.target.closest('.ovn'); if (n) drillGroup(n.dataset.g); });
+$('overview').addEventListener('dblclick', e => {
+  if (e.target.closest('.ovx')) return;
+  const c = e.target.closest('.ovc'); if (c) return actions['crumb.comp']({dataset: {id: c.dataset.c}});
+  const n = e.target.closest('.ovn'); if (n) drillGroup(n.dataset.g);
+});
 function ovPage() {
   const {m, G, E} = ovData(), x = G.get(sel.id);
   if (!x) return '<p class="mute">This group is not in the current mode.</p>';
   const out = [...E.values()].filter(e => e.from === x.id), inn = [...E.values()].filter(e => e.to === x.id);
   const el = (l, k) => l.length ? `<ul class="members">${l.map(e => `<li><span>${esc(G.get(e[k]).name)} <span class="mute">${e.weight}${e.bad ? ` · <span style="color:var(--rem)">${e.bad} not allowed</span>` : ''}</span></span></li>`).join('')}</ul>` : '<p class="mute">None.</p>';
   return `<div class="ins-h"><span class="kind">group</span><b>${esc(x.name)}</b>${x.changed ? ' ' + badge('changed') : ''}</div>
-    <div class="row"><button class="btn primary" data-act="ov.drill" data-id="${esc(x.id)}">Show its components</button></div>
+    <div class="row"><button class="btn primary" data-act="ov.drill" data-id="${esc(x.id)}">Show its components</button>${x.comps.length > 1 ? `<button class="btn" data-act="ov.open" data-id="${esc(x.id)}">${ovOpen.has(x.id) ? 'Close in place' : 'Open in place'}</button>` : ''}</div>
     <h4>Components</h4><ul class="members">${x.comps.map(c => `<li><a class="linkb" data-act="thread.goto" data-key="comp:${esc(c)}">${esc(cname(m, c))}</a>${mode === 'diff' && D.comp[c] ? ' ' + badge(D.comp[c]) : ''}</li>`).join('')}</ul>
     <h4>Uses</h4>${el(out, 'to')}<h4>Used by</h4>${el(inn, 'from')}
     <p class="mute fsm">Groups take no comments; comment on a component instead.</p>`;
@@ -5056,6 +5131,7 @@ Object.assign(actions, {
   'code.reload': () => { if (codeAt) { delete CODE[codeAt.file]; codeShown = ''; renderCode(); } },
   'code.comp': e => { view = 'types'; sel = null; setFocusIds([e.dataset.id]); render(true); },
   'ov.drill': e => drillGroup(e.dataset.id),
+  'ov.open': e => ovToggle(e.dataset.id),
   'crumb.ov': () => { view = 'overview'; sel = ovSel ? {kind: 'ovg', id: ovSel} : null; multi = []; render(); },
   'crumb.group': e => drillGroup(e.dataset.id),
   'crumb.comp': e => { view = 'types'; sel = null; setFocusIds([e.dataset.id]); render(true); },
