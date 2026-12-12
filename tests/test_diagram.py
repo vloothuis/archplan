@@ -293,7 +293,10 @@ class ChangeDiagramTest(unittest.TestCase):
         g = d["graph"]
         self.assertTrue(g.nodes["web"]["finding"])
         self.assertIn("⚠", diagram.mermaid(g))
-        self.assertIsNone(ci.change_diagram(OLD, OLD, []))
+        same = ci.change_diagram(OLD, OLD, [])
+        self.assertEqual(same, {"same": True})
+        self.assertIn("are the same as on the base", "\n".join(ci.diagram_section(same)))
+        self.assertEqual(ci.diagram_json(same), {"same": True})
         self.assertIsNone(ci.change_diagram(None, OLD, []))
 
     def test_cap_collapses_then_notes(self):

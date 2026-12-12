@@ -207,7 +207,8 @@ removal and an addition. A dependency whose weight changed is not drawn.
 The diagram shows only that neighbourhood. Above 30 components or 60
 dependencies, archplan draws it again with nested components folded into
 their top-level component. When that is still too large, the summary has a
-note with the counts and the command that draws it on your machine.
+note with the counts and the command that draws it on your machine. When
+no dependency between components changed, the section says so.
 `--no-diagram` leaves the section out.
 
 GitHub renders Mermaid in Markdown, so the diagram shows in the job summary

@@ -316,9 +316,9 @@ COLORS = {"same": "#57606a", "added": "#1a7f37", "removed": "#cf222e", "changed"
 FILLS = {"same": "#ffffff", "added": "#dafbe1", "removed": "#ffebe9", "changed": "#fff8c5"}
 
 
-def mermaid(g: Graph, direction: str = "TB") -> str:
+def mermaid(g: Graph) -> str:
     ids = {c: f"n{i}" for i, c in enumerate(g.nodes)}
-    lines = [f"flowchart {direction}"]
+    lines = ["flowchart TB"]
     for c, n in g.nodes.items():
         mark = "⚠ " if n.get("finding") else ""
         pre = {"added": "+ ", "removed": "− ", "changed": "~ "}.get(n["status"], "") if g.diff else ""

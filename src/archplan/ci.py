@@ -270,8 +270,8 @@ def in_diff(f: dict, files: set, comps: set) -> bool:
 
 def change_diagram(base_model: dict | None, head_model: dict | None, failing: list) -> dict | None:
     """What the summary shows of the dependencies that changed: {"graph",
-    "keep", "collapsed"} or {"note"} when it is too large to draw; None
-    without a base or when nothing changed. A diagram above the size cap is
+    "keep", "collapsed"}, {"note"} when it is too large to draw, or {"same"}
+    when nothing changed; None without a base. A diagram above the size cap is
     tried again with nested components folded into their top-level one."""
     from . import diagram
     if not base_model or not head_model:
@@ -284,7 +284,7 @@ def change_diagram(base_model: dict | None, head_model: dict | None, failing: li
             return {"note": f"no diagram: {e}"}
         if g is None:
             # The collapsed pass can fold every change into one component.
-            return None if not collapse else {"note": "the dependencies that changed are all inside top-level "
+            return {"same": True} if not collapse else {"note": "the dependencies that changed are all inside top-level "
                                                       "components and too many to draw here."}
         if len(g.nodes) <= diagram.PR_NODES and len(g.edges) <= diagram.PR_EDGES:
             return {"graph": g, "keep": keep, "collapsed": collapse}
@@ -297,8 +297,8 @@ def change_diagram(base_model: dict | None, head_model: dict | None, failing: li
 
 def diagram_json(d: dict) -> dict:
     from . import diagram
-    if d.get("note"):
-        return {"note": d["note"]}
+    if d.get("note") or d.get("same"):
+        return {k: d[k] for k in ("note", "same") if k in d}
     return {"mermaid": diagram.mermaid(d["graph"]), "collapsed": d["collapsed"], "counts": d["graph"].counts()}
 
 
@@ -309,6 +309,8 @@ def diagram_section(d: dict | None) -> list:
     out = ["### Dependencies changed", ""]
     if d.get("note"):
         return out + [md(d["note"]), ""]
+    if d.get("same"):
+        return out + ["None: the dependencies between components are the same as on the base.", ""]
     out += ["```mermaid", diagram.mermaid(d["graph"]).rstrip(), "```", "", diagram.MERMAID_LEGEND
             + (" Nested components are folded into their top-level component." if d["collapsed"] else ""), ""]
     return out
