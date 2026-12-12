@@ -160,7 +160,7 @@ pre.raw{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
 #stage{flex:1;position:relative;min-width:0;background:var(--panel);display:flex;flex-direction:column}
 #toolbar{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;padding:6px 8px;min-width:0;border-bottom:1px solid var(--line);background:var(--panel);position:relative;z-index:20}
 #canvas{position:relative;flex:1;min-height:0}
-#cy,#seq,#roles,#code,#overview{position:absolute;inset:0}#overview svg{width:100%;height:100%}#overview .ovn{cursor:pointer}#overview .ovn.on rect{stroke:var(--acc);stroke-width:2.5}
+#cy,#seq,#roles,#code,#overview,#outline{position:absolute;inset:0}#overview svg{width:100%;height:100%}#overview .ovn{cursor:pointer}#overview .ovn.on rect{stroke:var(--acc);stroke-width:2.5}
 #code{top:40px;overflow:auto;background:var(--panel);font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;border-top:1px solid var(--line)}
 .code-h{position:sticky;top:0;display:flex;gap:8px;align-items:center;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--line);font-family:system-ui,sans-serif;font-size:13px;z-index:2}
 .code-b{padding:4px 0 60px}.cl{display:flex;align-items:baseline;white-space:pre;cursor:pointer;min-width:max-content}.cl:hover{background:var(--soft)}
@@ -170,6 +170,12 @@ pre.raw{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
 .cmk{border:1px solid var(--line);background:var(--panel);color:var(--chip-ink);border-radius:999px;font:11px system-ui,sans-serif;padding:0 7px;margin-left:8px;cursor:pointer}.cmk:hover{border-color:var(--acc);color:var(--acc)}
 #crumbs{position:absolute;left:10px;top:8px;z-index:6;display:flex;gap:6px;align-items:center;background:var(--glass);border:1px solid var(--line);border-radius:8px;padding:3px 10px;font-size:13px;max-width:70%;overflow:hidden;white-space:nowrap}
 #crumbs a{color:var(--acc);cursor:pointer}#crumbs i{color:var(--mute);font-style:normal}#crumbs span{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis}
+#outline{overflow:hidden;cursor:grab}#canvas.panning #outline,#canvas.space #outline{cursor:grabbing}
+#outline svg{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}#outline .olhit{fill:transparent;cursor:pointer}#outline .olrow:hover .olhit{fill:var(--soft,#f1f5f9)}#outline .olrow.sel .olhit{fill:rgba(37,99,235,.14)}#outline .olrow.msel .olhit{fill:rgba(245,158,11,.22)}#outline .olrow.fhi .olhit{fill:rgba(220,38,38,.12)}
+#outline .olname{font-size:13px;fill:var(--ink);pointer-events:none}#outline .olname.dir{fill:var(--mute)}#outline .olinner{fill:var(--mute);font-size:11px}#outline .olrow.ctx{opacity:.5}#outline .olic{stroke:#94a3b8;stroke-width:1;pointer-events:none}#outline .olic.dir{fill:none;stroke:var(--mute)}#outline .olfold{fill:var(--mute);cursor:pointer}
+#outline .olrail{stroke:var(--line);stroke-width:1.5}#outline .olguide{fill:none;stroke:var(--line);stroke-width:1.5;pointer-events:none}#outline .olrow.added .olname{fill:var(--add);font-weight:600}#outline .olrow.added .olrail{stroke:var(--add)}#outline .olrow.changed .olname{fill:var(--chg);font-weight:600}#outline .olrow.removed .olname{fill:var(--rem);text-decoration:line-through}#outline .olrow.removed .olrail{stroke:var(--rem);stroke-dasharray:4 3}
+#outline .oll{--c:#64748b;cursor:pointer}#outline .oll .olw{fill:none;stroke:var(--c);stroke-width:1.5}#outline .oll .olhead,#outline .oll .oldot{fill:var(--c)}#outline .olhitl{fill:none;stroke:transparent;stroke-width:9}#outline .oll.added{--c:var(--add)}#outline .oll.changed{--c:var(--chg)}#outline .oll.removed{--c:var(--rem)}#outline .oll.removed .olw{stroke-dasharray:5 3;opacity:.75}#outline .oll.viol{--c:#dc2626}#outline .oll.viol .olw{stroke-width:2.5}
+#outline .oll.fhi{--c:#dc2626}#outline .oll.fhi .olw{stroke-width:3}#outline .oll.msel{--c:#f59e0b}#outline .oll.sel{--c:var(--acc)}#outline .oll.sel .olw{stroke-width:3}#outline svg.olfocus .oll{opacity:.22}#outline svg.olfocus .oll.hot{opacity:1}#outline .oll.hot .olw{stroke-width:2.75}
 #roles{overflow:hidden;cursor:grab}#canvas.panning #roles,#canvas.space #roles{cursor:grabbing}.rempty{padding:60px 30px;color:var(--mute);text-align:center}
 #seq{overflow:hidden;cursor:grab}#cy{cursor:grab}#canvas.panning #cy,#canvas.panning #seq,#canvas.space #cy,#canvas.space #seq{cursor:grabbing}#canvas.space #cy *,#canvas.space #seq *{cursor:grabbing!important}
 #gloss{position:absolute;inset:0;overflow:auto;padding:16px 20px 60px;display:none}
@@ -328,7 +334,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
   <h3>The screen</h3>
   <ul>
     <li><b>Left: the plan.</b> The intent at the top says what the change should achieve. Below it come the rules, the tasks and the comment threads. A thread about a task sits under that task. When the project has an architecture profile or findings, tabs above the plan switch to them. On a narrow window the plan sits below the diagram.</li>
-    <li><b>Right: the diagram.</b> The toolbar picks the view (<i>Overview</i>, <i>Components</i>, <i>Types</i>, <i>Sequences</i>, <i>Glossary</i>) and the mode (<i>As-is</i>, <i>To-be</i>, <i>Diff</i>). <i>Focus</i> narrows the diagram to a few components. <i>Display</i> holds the settings that hide or filter things, and the overlays that colour the boxes; its number says how many are on.</li>
+    <li><b>Right: the diagram.</b> The toolbar picks the view (<i>Overview</i>, <i>Components</i>, <i>Outline</i>, <i>Types</i>, <i>Sequences</i>, <i>Glossary</i>) and the mode (<i>As-is</i>, <i>To-be</i>, <i>Diff</i>). <i>Focus</i> narrows the diagram to a few components. <i>Display</i> holds the settings that hide or filter things, and the overlays that colour the boxes; its number says how many are on.</li>
     <li><b>Item pages.</b> Click a box, a line or a call to open its page on the left. The page shows the details and the edits you can make. Click <i>Plan</i> in the breadcrumb, or press <kbd>Esc</kbd>, to go back.</li>
     <li><b>Header.</b> The pill shows what the agent did last. <i>Search</i> finds any component, type, task or action. <i>⋯</i> copies or downloads the plan, the diagram as D2 and the target model, opens files, exports from the code, resets the target, sets the theme and opens this help.</li>
   </ul>
@@ -354,13 +360,14 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
   <p>Small shapes on a component show the security concerns declared in its code: ▶ entry point, shield guard, ▼ sink, ◆ validates input, hexagon interprets input, ● outside input. Each has its own shape and colour. The legend names them; the component's panel lists the functions. Turn them off under <i>Display</i>.</p>
   <h3>Architecture</h3>
   <p>When the project has an architecture profile, the left column has an <i>Architecture</i> tab. The profile says what a unit is (for example a system or a Django app), which roles its files have (recognised by file name patterns), the rules between roles and the layers. archplan proposes a profile from the code. Edit it, then lock it in. After that, every export is checked against it. Click a rule to see where it breaks.</p>
+  <p>The <i>Outline</i> view lists the components as rows, indented by path. Each dependency runs in a vertical lane to an arrow on its target's line. Dependencies to the same component share a lane; a dot shows where one joins. Click the triangle in front of a row, or pick <i>Levels</i>, to fold rows: their dependencies then go to the folded row. Click a row or a lane to select it; its page offers the same edits as in the Components view.</p>
   <p>The <i>Roles</i> view shows one unit with its files in lanes per role. A dashed box is a role the unit lacks. A red dashed line is a rule break. <i>Compare with</i> shows a second unit below it. Double-click a unit in the Components view to open it here. The <i>Conformance</i> overlay colours each unit by how well it follows the profile.</p>
   <h3>Findings</h3>
   <p>The <i>Findings</i> tab lists what the checks found in the code: rule breaks, cycles, upward dependencies, leaking terms, field clusters, likely synonyms and files that change together. The pill counts new findings. Click a finding to see it in the diagram. <i>Discuss</i> starts a discussion with the evidence attached. <i>Dismiss</i> asks for a reason. <i>Accept as is</i> adds it to the baseline. <span class="mono">archplan check</span> reports only findings outside the baseline. The <i>Ratchet</i> line shows project numbers that may only get better, such as the propagation cost; <span class="mono">archplan check</span> fails when one gets worse.</p>
   <h3 id="keys">Keyboard shortcuts</h3>
   <table>
     <tr><td><kbd>⌘K</kbd></td><td>Search components, types, tasks and actions</td></tr>
-    <tr><td><kbd>1</kbd> to <kbd>4</kbd></td><td>Components, Types, Sequences, Glossary</td></tr>
+    <tr><td><kbd>1</kbd> to <kbd>5</kbd></td><td>Components, Types, Sequences, Glossary, Outline</td></tr>
     <tr><td><kbd>F</kbd></td><td>Focus on the selected component</td></tr>
     <tr><td><kbd>L</kbd></td><td>Hide or show leaves</td></tr>
     <tr><td>Scroll, or drag the background</td><td>Move the diagram. <kbd>Shift</kbd>+scroll moves it sideways; <kbd>Space</kbd>+drag works over boxes too.</td></tr>
@@ -390,12 +397,13 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
       <div class="seg" id="views">
         <button data-view="overview" title="One box per layer or top folder">Overview</button>
         <button data-view="components">Components</button>
+        <button data-view="outline" title="Components as an indented outline, dependencies in lanes">Outline</button>
         <button data-view="roles" id="rolesBtn" hidden title="The files of one unit, in lanes per role">Roles</button>
         <button data-view="types">Types</button>
         <button data-view="seq">Sequences</button>
         <button data-view="glossary">Glossary</button>
       </div>
-      <select id="viewSel" title="View"><option value="overview">Overview</option><option value="code" hidden>Code</option><option value="components">Components</option><option value="roles">Roles</option><option value="types">Types</option><option value="seq">Sequences</option><option value="glossary">Glossary</option></select>
+      <select id="viewSel" title="View"><option value="overview">Overview</option><option value="code" hidden>Code</option><option value="components">Components</option><option value="outline">Outline</option><option value="roles">Roles</option><option value="types">Types</option><option value="seq">Sequences</option><option value="glossary">Glossary</option></select>
       <div class="seg" id="modes">
         <button data-mode="asis">As-is</button>
         <button data-mode="tobe">To-be</button>
@@ -403,6 +411,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
         <button data-mode="sugg" id="suggMode" hidden title="The target with the pending suggestion applied">With suggestion</button>
       </div>
       <select id="seqSel" style="display:none;max-width:240px" title="Sequence"></select>
+      <select id="olLevels" style="display:none" title="Fold the outline to a number of levels"><option value="">Levels…</option><option value="1">1 level</option><option value="2">2 levels</option><option value="3">3 levels</option><option value="0">All</option></select>
       <select id="unitSel" style="display:none;max-width:240px" title="Unit"></select><select id="cmpSel" style="display:none;max-width:240px" title="Show a second unit below, to compare"></select><button class="btn" id="draftBtn" style="display:none" title="The agent proposes concepts, owners and definitions from the candidate terms">Draft glossaries…</button>
       <button class="btn" id="seqInfo" style="display:none" title="Edit this sequence: add calls and participants">Sequence page</button>
       <div class="focus" id="focusBox"><input id="focusIn" list="focusList" placeholder="⌖ Focus…"><datalist id="focusList"></datalist><span id="chips"></span></div>
@@ -422,6 +431,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
       <div id="cy"></div>
       <div id="seq"></div>
       <div id="roles"></div>
+      <div id="outline"></div>
       <div id="code" style="display:none"></div>
       <div id="overview" style="display:none"></div>
       <div id="crumbs" hidden></div>
@@ -2067,6 +2077,111 @@ function saveLayout(ls, key, pos) {
 }
 // ---------- end layout helpers
 
+// ---------- outline layout
+// The Outline view, after the Linear Statechart Notation: each component is a
+// row with a rail, nesting is indentation, and each dependency runs in a
+// vertical lane from its source row to an arrowhead on its target's rail.
+// Dependencies to the same target share one lane (a net). The drawing is a
+// pure function of the components, the dependencies and the folded rows.
+const OL = {ROW: 24, INDENT: 16, MARGIN: 14, LANE: 12, CH: 7.2, MAXLAB: 60, BIG: 150, DEPTH: 64};
+const olCut = s => { s = String(s ?? ''); return s.length > OL.MAXLAB ? s.slice(0, OL.MAXLAB - 1) + '…' : s; };
+const olCmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+// The tree comes from the component paths: a component nests under the
+// component whose path is a prefix of its own, and a directory row appears
+// where two or more branches meet. External components go under one row.
+// comps: [{id, name, path, ext}]. Returns rows in drawing order:
+// {id, comp, label, depth, parent}, where id is 'c:<comp>' or 'd:<prefix>'.
+function outlineTree(comps) {
+  const EXT = '￿external', root = {kids: new Map(), comps: []};
+  for (const c of comps) {
+    // At most OL.DEPTH levels, so a hostile path cannot exhaust the stack.
+    let segs = String(c.path || '').split('/').filter(s => s && s !== '.');
+    if (segs.length > OL.DEPTH) segs = [...segs.slice(0, OL.DEPTH - 1), segs.slice(OL.DEPTH - 1).join('/')];
+    if (!segs.length) segs = [String(c.id)];
+    if (c.ext) segs = [EXT, ...segs];
+    let n = root;
+    for (const s of segs) { if (!n.kids.has(s)) n.kids.set(s, {kids: new Map(), comps: []}); n = n.kids.get(s); }
+    n.comps.push(c);
+  }
+  const rows = [], byName = (a, b) => olCmp(String(a.name ?? a.id), String(b.name ?? b.id)) || olCmp(String(a.id), String(b.id));
+  const walk = (n, depth, parent, prefix, pending) => {
+    for (const s of [...n.kids.keys()].sort(olCmp)) {
+      const k = n.kids.get(s), p = prefix ? prefix + '/' + s : s, lab = s === EXT ? 'external' : pending ? pending + '/' + s : s;
+      if (k.comps.length) {
+        const cs = [...k.comps].sort(byName);
+        cs.forEach(c => rows.push({id: 'c:' + c.id, comp: c.id, label: String(c.name ?? c.id), depth, parent}));
+        walk(k, depth + 1, 'c:' + cs[0].id, p, '');
+      } else if (k.kids.size > 1 || s === EXT) {
+        rows.push({id: 'd:' + p, comp: null, label: lab + (s === EXT ? '' : '/'), depth, parent});
+        walk(k, depth + 1, 'd:' + p, p, '');
+      } else walk(k, depth, parent, p, lab);
+    }
+  };
+  walk(root, 0, null, '', '');
+  return rows;
+}
+// Rows to fold to show `level` levels: every row at that depth or deeper that has children.
+function outlineLevelFold(tree, level) {
+  const hasKids = new Set(tree.map(r => r.parent).filter(Boolean));
+  return tree.filter(r => r.depth >= level - 1 && hasKids.has(r.id)).map(r => r.id);
+}
+// comps: [{id, name, path, ext, st}]; deps: [{from, to, key, st, viol}];
+// folded: row ids. Returns {rows, links, lanes, lane0, width, height}.
+function outlineLayout(comps, deps, folded) {
+  const F = new Set(folded || []), tree = outlineTree(comps);
+  const hasKids = new Set(tree.map(r => r.parent).filter(Boolean));
+  const st = new Map(comps.map(c => [String(c.id), c.st || '']));
+  // The row drawn for a row: its topmost folded ancestor, or itself.
+  const visOf = new Map();
+  for (const r of tree) { const p = r.parent && visOf.get(r.parent); visOf.set(r.id, p && (p !== r.parent || F.has(p)) ? p : r.id); }
+  const rows = [];
+  for (const r of tree) {
+    if (visOf.get(r.id) !== r.id) continue;
+    const kids = hasKids.has(r.id), row = {...r, label: olCut(r.label), index: rows.length, hasKids: kids, folded: kids && F.has(r.id), inner: 0, st: r.comp !== null ? st.get(String(r.comp)) : ''};
+    row.y = OL.MARGIN + OL.ROW / 2 + row.index * OL.ROW;
+    row.x = OL.MARGIN + row.depth * OL.INDENT;
+    row.textX = row.x + 30;
+    rows.push(row);
+  }
+  const rowOf = new Map(rows.map(r => [r.id, r]));
+  const vis = id => rowOf.get(visOf.get('c:' + id));
+  const agg = new Map();
+  for (const d of deps) {
+    const a = vis(d.from), b = vis(d.to);
+    if (!a || !b || d.from === d.to) continue;
+    if (a === b) { a.inner++; continue; }
+    const k = a.index + '>' + b.index;
+    if (!agg.has(k)) agg.set(k, {src: a.index, dst: b.index, keys: [], sts: new Set(), viol: false});
+    const L = agg.get(k); L.keys.push(d.key); L.sts.add(d.st || ''); L.viol = L.viol || !!d.viol;
+  }
+  const links = [...agg.values()].sort((p, q) => p.src - q.src || p.dst - q.dst).map((L, i) => ({
+    index: i, src: L.src, dst: L.dst, keys: L.keys.sort(olCmp), viol: L.viol, st: L.sts.size === 1 ? [...L.sts][0] : 'changed',
+    lo: Math.min(L.src, L.dst), hi: Math.max(L.src, L.dst)}));
+  // One net per target row; nets go greedily into the first lane where no
+  // other net's row range overlaps, shortest first.
+  const nets = new Map();
+  for (const L of links) {
+    if (!nets.has(L.dst)) nets.set(L.dst, {dst: L.dst, members: [], lo: L.lo, hi: L.hi});
+    const N = nets.get(L.dst); N.members.push(L); N.lo = Math.min(N.lo, L.lo); N.hi = Math.max(N.hi, L.hi);
+  }
+  const lanes = [];
+  for (const N of [...nets.values()].sort((a, b) => (a.hi - a.lo) - (b.hi - b.lo) || a.lo - b.lo || a.dst - b.dst)) {
+    let k = lanes.findIndex(lane => lane.every(o => N.hi < o.lo || N.lo > o.hi));
+    if (k < 0) { k = lanes.length; lanes.push([]); }
+    lanes[k].push(N); N.lane = k;
+    for (const L of N.members) { L.lane = k; L.netLo = N.lo; L.netHi = N.hi; L.shared = N.members.length > 1; }
+  }
+  for (const r of rows) r.labelEnd = r.textX + (r.label.length + (r.inner ? String(r.inner).length + 9 : 0)) * OL.CH;
+  const lane0 = Math.max(200, ...rows.map(r => r.labelEnd)) + 24;
+  const reach = new Map();
+  for (const L of links) { L.x = lane0 + L.lane * OL.LANE; reach.set(L.src, Math.max(reach.get(L.src) || 0, L.x)); }
+  // A junction dot where a dependency joins a lane in the middle of its net,
+  // or where its row's stub runs on to a lane further right.
+  for (const L of links) L.dot = (L.src > L.netLo && L.src < L.netHi) || reach.get(L.src) > L.x;
+  return {rows, links, lanes: lanes.length, lane0, width: lane0 + Math.max(lanes.length, 1) * OL.LANE + 24, height: OL.MARGIN * 2 + rows.length * OL.ROW};
+}
+// ---------- end outline layout
+
 let posKey = {};
 const layoutScope = () => [[...focus].sort().join(','), seqFilter, hideLeaves ? 1 : 0, showExternal ? 1 : 0, view === 'glossary' ? glossMode : ''].join('|');
 const curLayoutKey = () => layoutKey(`${META.repo}@${META.module}`, view, layoutScope());
@@ -2408,7 +2523,7 @@ document.addEventListener('keydown', ev => {
   if (ev.metaKey || ev.ctrlKey || ev.altKey) { if (ev.key.toLowerCase() === 'z') { ev.preventDefault(); $(ev.shiftKey ? 'redoBtn' : 'undoBtn').click(); } else if (ev.key === 'y' && ev.ctrlKey) { ev.preventDefault(); $('redoBtn').click(); } return; }
   if (plOn() && (ev.key === ',' || ev.key === '.')) { plStop(); return plGo(PL.i + (ev.key === '.' ? 1 : -1)); }
   if (plOn() && (ev.key === 'p' || ev.key === 'P')) return plPlay();
-  const V = {1: 'components', 2: 'types', 3: 'seq', 4: 'glossary'}[ev.key];
+  const V = {1: 'components', 2: 'types', 3: 'seq', 4: 'glossary', 5: 'outline'}[ev.key];
   if (V) { view = V; if (sel?.kind === 'msg' !== (V === 'seq')) sel = null; return render(); }
   if (ev.key === 'l' || ev.key === 'L') return setLeaves(!hideLeaves);
   if (ev.key === '0') return navFit();
@@ -2554,6 +2669,7 @@ $('emptyMsg').addEventListener('click', e => {
 });
 function applySel() {
   if (view === 'roles') return renderRoles();
+  if (view === 'outline') return renderOutline();
   if (view === 'code') return renderCode();
   if (view === 'overview') return renderOverview();
   cy.elements().removeClass('sel msel');
@@ -2765,7 +2881,7 @@ const NAV = {
   seq: {el: () => $('seq'), get: () => seqVP, box: () => seqDims.W ? {x1: 0, y1: 0, w: seqDims.W, h: seqDims.H} : null,
     set: (z, x, y) => { Object.assign(seqVP, {z, x, y}); $('seqRoot')?.setAttribute('transform', seqTf()); zoomReadout(); }}
 };
-const navTarget = () => view === 'seq' ? NAV.seq : view === 'roles' ? NAV.roles : $('cy').style.visibility !== 'hidden' ? NAV.cy : null;
+const navTarget = () => view === 'seq' ? NAV.seq : view === 'roles' ? NAV.roles : view === 'outline' ? NAV.outline : $('cy').style.visibility !== 'hidden' ? NAV.cy : null;
 const clampZ = z => Math.max(ZMIN, Math.min(ZMAX, z));
 function zoomReadout() { const t = navTarget(); $('zoomPct').textContent = t ? Math.round(t.get().z * 100) + '%' : 'Fit'; }
 // Zoom by a factor around a point in the canvas (default: its centre).
@@ -3669,6 +3785,122 @@ $('roles').addEventListener('click', ev => {
 $('roles').addEventListener('dblclick', e => { if (!e.target.closest('[data-file]')) navFit(); });
 $('unitSel').addEventListener('change', e => showUnit(e.target.value));
 $('cmpSel').addEventListener('change', e => { unitCmp = e.target.value; RVP.u = null; render(); });
+
+// ---------- the Outline view (svg) ----------
+// olFold is null until the user folds something: a large model then starts
+// at two levels. Elements carry row, link and fold indices only, never ids.
+let olFold = null, olLast = null, olDims = {W: 0, H: 0};
+const OVP = {z: 1, x: 0, y: 0, set: false}, oTf = () => `matrix(${OVP.z},0,0,${OVP.z},${OVP.x},${OVP.y})`;
+function outlineInput() {
+  const M = mode === 'asis' ? asIs : toBe, vis = visibleComps(), live = compEdges(M);
+  const calls = seqFilter ? seqScope(seqFilter).calls : null;
+  const comps = [...vis.ids].map(id => { const c = viewComp(id); return {id, name: c.name || id, path: c.path || '', ext: c.kind === 'external', st: mode === 'diff' ? D.comp[id] || '' : ''}; });
+  const deps = [];
+  for (const e of viewCompEdges().values()) {
+    if (!vis.ids.has(e.from) || !vis.ids.has(e.to) || (calls && !calls.has(e.key))) continue;
+    deps.push({from: e.from, to: e.to, key: e.key, st: mode === 'diff' ? D.cedge[e.key] || '' : '', viol: mode !== 'asis' && live.has(e.key) && !allowed(toBe, e.from, e.to)});
+  }
+  return {comps, deps, ctx: vis.ctx};
+}
+function olFolded(comps) {
+  if (olFold) return olFold;
+  const tree = outlineTree(comps);
+  return new Set(tree.length > OL.BIG ? outlineLevelFold(tree, 2) : []);
+}
+function renderOutline() { withSugg(renderOutline0); }
+function renderOutline0() {
+  const {comps, deps, ctx} = outlineInput(), L = olLast = outlineLayout(comps, deps, olFolded(comps));
+  const el = $('outline');
+  if (!L.rows.length) { olDims = {W: 0, H: 0}; el.innerHTML = '<div class="rempty">No components to show in this mode.</div>'; return zoomReadout(); }
+  const W = Math.max(L.width, 480), selKeys = new Set(), msel = new Set(multi);
+  if (sel?.kind === 'cedge') selKeys.add(sel.id);
+  const fhi = FHI.view === 'components' || !FHI.view ? FHI : NOFHI();
+  const M = mode === 'asis' ? asIs : toBe;
+  const byId = new Map(L.rows.map(r => [r.id, r]));
+  let rows = '', guides = '', links = '';
+  for (const r of L.rows) {
+    const c = r.comp !== null ? viewComp(r.comp) : null, an = c ? 'comp:' + r.comp : '';
+    const on = c && sel?.kind === 'comp' && sel.id === r.comp, cls = ['olrow', r.st, on ? 'sel' : '', msel.has(an) ? 'msel' : '', c && fhi.nodes.has(r.comp) ? 'fhi' : '', c && ctx.has(r.comp) ? 'ctx' : ''].filter(Boolean).join(' ');
+    const tip = c ? [c.name, c.path, c.kind === 'external' ? 'external' : layerName(M, c.layer)].filter(Boolean).join(' · ') : r.label + ' (folder)';
+    rows += `<g class="${cls}" data-r="${r.index}"><title>${esc(tip)}</title><rect class="olhit" x="0" y="${r.y - OL.ROW / 2}" width="${W}" height="${OL.ROW}"/>`;
+    if (r.hasKids) rows += `<path class="olfold" data-f="${r.index}" d="${r.folded ? `M${r.x},${r.y - 5} L${r.x + 8},${r.y} L${r.x},${r.y + 5} z` : `M${r.x - 1},${r.y - 3} L${r.x + 9},${r.y - 3} L${r.x + 4},${r.y + 3} z`}"/>`;
+    const ix = r.x + 14;
+    rows += c ? `<rect class="olic" x="${ix}" y="${r.y - 5}" width="10" height="10" rx="2" fill="${esc(layerColor(c.layer))}"/>`
+      : `<path class="olic dir" d="M${ix},${r.y - 4} h4 l1.5,1.5 h4.5 v7.5 h-10 z"/>`;
+    rows += `<text x="${r.textX}" y="${r.y + 4.5}" class="olname${c ? '' : ' dir'}">${esc((an ? mark(an) : '') + r.label + (r.folded ? ' …' : ''))}${r.inner ? `<tspan class="olinner"> ·${r.inner} inside</tspan>` : ''}</text>`;
+    rows += `<line class="olrail" x1="${r.labelEnd + 8}" y1="${r.y}" x2="${W - 8}" y2="${r.y}"/></g>`;
+    if (r.parent) {
+      const p = byId.get(r.parent), gx = r.x - OL.INDENT + 4;
+      if (p) guides += `<polyline class="olguide" points="${gx},${p.y + 7} ${gx},${r.y} ${r.x - 3},${r.y}"/>`;
+    }
+  }
+  // Removed first and added last, so the changes lie on top in a shared lane.
+  const order = {removed: 0, '': 1, changed: 2, added: 3};
+  for (const k of [...L.links].sort((a, b) => (order[a.st] ?? 1) - (order[b.st] ?? 1) + (a.viol - b.viol) * 10 || a.index - b.index)) {
+    const s = L.rows[k.src], t = L.rows[k.dst], dir = t.y > s.y ? 1 : -1;
+    const on = k.keys.some(x => selKeys.has(x)), ms = k.keys.some(x => msel.has('cedge:' + x)), fh = k.keys.some(x => fhi.edges.has(x));
+    const cls = ['oll', k.st, k.viol ? 'viol' : '', on ? 'sel' : '', ms ? 'msel' : '', fh ? 'fhi' : ''].filter(Boolean).join(' ');
+    const nm = r => r.comp !== null ? viewComp(r.comp)?.name ?? r.label : r.label;
+    const tip = `${nm(s)} → ${nm(t)}` + (k.keys.length > 1 ? ` (${k.keys.length} dependencies)` : '') + (k.viol ? ' · not allowed by policy' : '') + (k.st ? ' · ' + k.st : '');
+    links += `<g class="${cls}" data-l="${k.index}"><title>${esc(tip)}</title>`
+      + `<polyline class="olw" points="${s.labelEnd + 6},${s.y} ${k.x},${s.y} ${k.x},${t.y - dir * 7}"/>`
+      + `<path class="olhead" d="M${k.x - 4},${t.y - dir * 8} L${k.x + 4},${t.y - dir * 8} L${k.x},${t.y - dir} z"/>`
+      + (k.dot ? `<circle class="oldot" cx="${k.x}" cy="${s.y}" r="3"/>` : '')
+      + `<polyline class="olhitl" points="${s.labelEnd + 6},${s.y} ${k.x},${s.y} ${k.x},${t.y}"/></g>`;
+  }
+  olDims = {W, H: L.height};
+  el.innerHTML = `<svg width="100%" height="100%" style="display:block"><g id="olRoot" transform="${oTf()}">${rows}<g>${guides}</g><g id="olLinks">${links}</g></g></svg>`;
+  if (!OVP.set) { OVP.set = true; NAV.outline.set(1, 10, 10); }
+  zoomReadout();
+}
+NAV.outline = {el: () => $('outline'), get: () => OVP, box: () => olDims.W ? {x1: 0, y1: 0, w: olDims.W, h: olDims.H} : null,
+  set: (z, x, y) => { Object.assign(OVP, {z, x, y}); $('olRoot')?.setAttribute('transform', oTf()); zoomReadout(); }};
+function olToggle(i) {
+  const r = olLast?.rows[i]; if (!r?.hasKids) return;
+  const {comps} = outlineInput();
+  olFold = new Set(olFolded(comps));
+  if (olFold.has(r.id)) olFold.delete(r.id); else olFold.add(r.id);
+  renderOutline();
+}
+function olLevel(n) {
+  const {comps} = outlineInput();
+  olFold = new Set(n ? outlineLevelFold(outlineTree(comps), n) : []);
+  renderOutline();
+}
+// Hover lights a link, or a row's links in and out; the rest dims.
+function olHover(ev) {
+  const svg = $('outline').querySelector('svg'); if (!svg || !olLast) return;
+  const l = ev.target.closest?.('[data-l]'), r = !l && ev.target.closest?.('[data-r]');
+  const hot = new Set();
+  if (l) hot.add(+l.dataset.l);
+  else if (r) olLast.links.forEach(k => { if (k.src === +r.dataset.r || k.dst === +r.dataset.r) hot.add(k.index); });
+  svg.classList.toggle('olfocus', hot.size > 0);
+  svg.querySelectorAll('[data-l]').forEach(g => g.classList.toggle('hot', hot.has(+g.dataset.l)));
+  if (hot.size) { const box = svg.querySelector('#olLinks'); svg.querySelectorAll('#olLinks .hot').forEach(g => box.appendChild(g)); }
+}
+$('outline').addEventListener('mouseover', olHover);
+$('outline').addEventListener('mouseleave', () => { const s = $('outline').querySelector('svg'); s?.classList.remove('olfocus'); s?.querySelectorAll('.hot').forEach(g => g.classList.remove('hot')); });
+$('outline').addEventListener('mousedown', ev => { if (ev.button === 0 && !ev.target.closest('[data-r],[data-l],[data-f]')) navDrag(ev); });
+$('outline').addEventListener('click', ev => {
+  if (suppressClick || !olLast) return;
+  const f = ev.target.closest('[data-f]'); if (f) return olToggle(+f.dataset.f);
+  const l = ev.target.closest('[data-l]');
+  if (l) {
+    const k = olLast.links[+l.dataset.l]; if (!k) return;
+    if (k.keys.length === 1) return select({kind: 'cedge', id: k.keys[0]});
+    sel = null; multi = k.keys.map(x => 'cedge:' + x); applySel(); return renderSide();
+  }
+  const r = ev.target.closest('[data-r]'), row = r && olLast.rows[+r.dataset.r];
+  if (!row) return select(null);
+  if (row.comp === null) return olToggle(row.index);
+  select({kind: 'comp', id: row.comp});
+});
+$('outline').addEventListener('dblclick', ev => {
+  const r = ev.target.closest('[data-r]');
+  if (!r) return ev.target.closest('[data-l],[data-f]') ? null : navFit();
+  const row = olLast?.rows[+r.dataset.r]; if (row?.comp !== null) olToggle(row.index);
+});
+$('olLevels').addEventListener('change', e => { olLevel(+e.target.value); e.target.value = ''; e.target.blur(); });
 const rulesUsing = (p, id) => (p.rules || []).filter(r => ['from', 'to', 'allow', 'role', 'needs'].some(k => [].concat(r[k] ?? []).includes(id)));
 Object.assign(actions, {
   'arch.lock': () => archCall('POST', '/api/architecture/lock', undefined, 'lock in the profile'),
@@ -4208,7 +4440,7 @@ $('panel').addEventListener('mouseout', e => { const m = e.target.closest('.ment
 function gotoAnchor(key) {
   if (key.startsWith('group:')) {
     const g = groupMembers(key), k0 = g[0].split(':')[0];
-    view = {type: 'types', tedge: 'types', comp: view === 'glossary' ? 'glossary' : 'components', cedge: 'components', concept: 'glossary', msg: 'seq'}[k0] || view;
+    view = {type: 'types', tedge: 'types', comp: view === 'glossary' || view === 'outline' ? view : 'components', cedge: view === 'outline' ? view : 'components', concept: 'glossary', msg: 'seq'}[k0] || view;
     if (k0 === 'msg') curSeq = g[0].split(':')[1];
     multi = g; sel = null; return render();
   }
@@ -4217,10 +4449,10 @@ function gotoAnchor(key) {
   if (k === 'file') { const a = parseFileAnchor(r.join(':')); return openCode(a.file, a.line); }
   if (k === 'finding') return findById(r.join(':')) ? actions['find.show']({dataset: {id: r.join(':')}}) : toast('That finding is no longer reported.');
   if (k === 'type') { view = 'types'; sel = {kind: 'type', id: x}; const c = (toBe.types[x] || asIs.types[x])?.comp; if (c && !visibleTypes()?.ids.has(x)) focus.add(c); }
-  else if (k === 'comp') { view = view === 'glossary' ? 'glossary' : 'components'; sel = {kind: 'comp', id: x}; }
+  else if (k === 'comp') { view = view === 'glossary' || view === 'outline' ? view : 'components'; sel = {kind: 'comp', id: x}; }
   else if (k === 'concept') { view = 'glossary'; sel = {kind: 'concept', id: x}; }
   else if (k === 'leak') { view = 'glossary'; sel = {kind: 'comp', id: x}; }
-  else if (k === 'cedge') { view = 'components'; sel = {kind: 'cedge', id: r.join(':')}; }
+  else if (k === 'cedge') { view = view === 'outline' ? view : 'components'; sel = {kind: 'cedge', id: r.join(':')}; }
   else if (k === 'msg') { view = 'seq'; curSeq = x; sel = {kind: 'msg', seq: x, id: r.slice(1).join(':')}; }
   render();
 }
@@ -4391,6 +4623,7 @@ function legend() {
   const v = view === 'types' ? '<span>◆→ has (field)</span><span>- -▷ implements</span><span>··› uses</span><span>~ / + / − member diff</span><span>faded = context outside the focus</span>'
     : view === 'components' ? layers() + '<span style="color:#dc2626">⊘ not allowed by policy</span><span>edge label = importing files or type references</span>' + stkLegend()
       + (!focus.size && Object.keys(toBe.components).length > BIG_COMPS ? '<span><b>Large model:</b> only changed, violating and selected edges are drawn. Double-click a component to focus it. <a class="linkb" data-act="crumb.ov">Open the Overview</a></span>' : '')
+    : view === 'outline' ? '<span>row = component, indented by path</span><span>│▼ lane = dependencies into one component, arrow on its rail</span><span>● joins a shared lane</span><span>▸ folded: its dependencies go to the folded row</span><span style="color:#dc2626">red = not allowed by policy</span>'
     : view === 'roles' ? '<span>lane = role, box = file</span><span>dashed box = role missing in this unit</span><span style="color:#dc2626">╍▶ rule break</span><span style="color:#dc2626">╍ → name: break to another unit</span>'
     : view === 'overview' ? '<span>box = layer, or top folder</span><span>edge label = importing files or type references</span><span style="color:#dc2626">red = not allowed by policy</span><span>double-click a box to see its components</span>'
     : view === 'code' ? ''
@@ -4434,7 +4667,7 @@ cy.on('dbltap', 'node.cmp, node.par', e => { const u = !e.originalEvent?.shiftKe
 
 // ---------- zoom levels: overview, code, breadcrumb (docs/zoom-levels.md) ----------
 const codeView = () => view === 'code' || view === 'overview';
-const graphView = () => !['seq', 'roles', 'code', 'overview'].includes(view);
+const graphView = () => !['seq', 'roles', 'code', 'overview', 'outline'].includes(view);
 const normPath = s => String(s || '').replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/:\d+$/, '');
 const lineOfRef = s => { const r = /:(\d+)$/.exec(String(s || '')); return r ? +r[1] : 0; };
 const parseFileAnchor = id => { const i = String(id).lastIndexOf('#L'), n = i < 0 ? NaN : +String(id).slice(i + 2); return Number.isInteger(n) && n > 0 ? {file: id.slice(0, i), line: n} : {file: id, line: 0}; };
@@ -5394,7 +5627,7 @@ function viewLink() {
 function applyHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   if (!p.has('view')) return;
-  if (['components', 'types', 'seq', 'glossary', 'roles', 'overview', 'code'].includes(p.get('view'))) view = p.get('view');
+  if (['components', 'types', 'seq', 'glossary', 'roles', 'overview', 'code', 'outline'].includes(p.get('view'))) view = p.get('view');
   if (['asis', 'tobe', 'diff'].includes(p.get('mode'))) mode = p.get('mode');
   if (p.get('focus')) setFocusIds(p.get('focus').split(','));
   if (p.get('sel')) sel = selOf(p.get('sel'));
@@ -5556,8 +5789,8 @@ function render(forceLayout) {
   $('draftBtn').style.display = view === 'glossary' && VOC.ok && (hasVocab(asIs) || hasVocab(toBe)) ? '' : 'none';
   $('ovBox').style.display = view === 'components' ? '' : 'none';
   $('viewSel').value = view; $('viewSel').querySelector('[value=roles]').hidden = !ARCH; $('viewSel').querySelector('[value=code]').hidden = view !== 'code';
-  $('leafOpt').style.display = view === 'glossary' || view === 'seq' || codeView() ? 'none' : '';
-  $('extOpt').style.display = view === 'components' || view === 'overview' ? '' : 'none';
+  $('leafOpt').style.display = view === 'glossary' || view === 'seq' || codeView() || view === 'outline' ? 'none' : '';
+  $('extOpt').style.display = view === 'components' || view === 'overview' || view === 'outline' ? '' : 'none';
   $('glossBox').style.display = view === 'glossary' ? '' : 'none';
   $('seqFilterBox').style.display = view === 'seq' || !Object.keys(toBe.sequences).length ? 'none' : '';
   if (!toBe.sequences[curSeq]) curSeq = Object.keys(toBe.sequences)[0] || '';
@@ -5572,12 +5805,14 @@ function render(forceLayout) {
   $('cy').style.visibility = !graphView() || glossTable ? 'hidden' : 'visible';
   $('seq').style.display = view === 'seq' ? '' : 'none';
   $('roles').style.display = view === 'roles' ? '' : 'none';
+  $('outline').style.display = view === 'outline' ? '' : 'none';
+  $('olLevels').style.display = view === 'outline' ? '' : 'none';
   $('code').style.display = view === 'code' ? '' : 'none';
   $('overview').style.display = view === 'overview' ? '' : 'none';
   $('gloss').style.display = glossTable ? 'block' : 'none';
   closePop(); hideEdgeAct();
   if (!graphView() || glossTable) { $('emptyMsg').hidden = true; $('needFocus').style.display = 'none'; }
-  if (view === 'seq') renderSeq(); else if (view === 'roles') renderRoles(); else if (view === 'code') renderCode(); else if (view === 'overview') renderOverview(); else if (glossTable) renderGloss(); else renderCy(forceLayout);
+  if (view === 'seq') renderSeq(); else if (view === 'roles') renderRoles(); else if (view === 'code') renderCode(); else if (view === 'overview') renderOverview(); else if (view === 'outline') renderOutline(); else if (glossTable) renderGloss(); else renderCy(forceLayout);
   legend(); renderCanvasBar(); renderOverlayUI(); renderViewBtn();
   renderFocus(); renderCrumbs();
   renderSide();
