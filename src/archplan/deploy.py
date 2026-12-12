@@ -83,7 +83,7 @@ def config_files(root: Path, exclude=None) -> list:
         for name in names:
             n += 1
             if n > MAX_FILES:
-                return out
+                return out + [None]  # None: the search stopped early
             low = name.lower()
             if (name in ("Procfile", "mix.exs", "manage.py", "pyproject.toml", "package.json", "main.go")
                     or low == "dockerfile" or low.startswith("dockerfile.") or low.endswith(".dockerfile")
@@ -303,15 +303,17 @@ def mix_releases(text: str) -> tuple:
     r = re.search(r"\breleases:\s*\[", text)
     if r:
         body = text[r.end() - 1:bracket(text, r.end() - 1)]
-        k = 1
-        while k < len(body):
+        k, line, at = 1, text.count("\n", 0, r.end()) + 1, 0
+        while k < len(body) and len(out) < MAX_UNITS:
             m = re.compile(r"\s*,?\s*(\w+):\s*\[").match(body, k)
             if not m:
                 break
             end = bracket(body, m.end() - 1)
             inner = body[m.end():end]
             apps = re.findall(r"(\w+):\s*:(?:permanent|temporary|transient|load|none)", inner)
-            out.append((m.group(1), apps, text[:r.end()].count("\n") + body[:m.start(1)].count("\n") + 1))
+            line += body.count("\n", at, m.start(1))  # each newline counted once
+            at = m.start(1)
+            out.append((m.group(1), apps, line))
             k = end
     return app, out
 
@@ -432,9 +434,15 @@ def units(root: Path, model: dict, exclude=None) -> dict:
     pre = prefix_of(root, base)
     found = config_files(root, exclude)
     warnings, raw, infra, commands = [], [], [], []
+    if found and found[-1] is None:
+        found = found[:-1]
+        warnings.append(f"stopped looking for deploy config after {MAX_FILES} files")
 
     def add(name, kind, file, line, cmd, cwd, roots=None, via="unknown", depends=()):
-        if len(raw) < MAX_UNITS * 2:
+        if len(raw) >= MAX_UNITS * 2:
+            if not any("deploy config names more" in w for w in warnings):
+                warnings.append(f"the deploy config names more than {MAX_UNITS * 2} programs; the rest are left out")
+        else:
             raw.append({"name": slug(name), "source": {"kind": kind, "file": pre + file, "line": line,
                                                        "command": " ".join(words(cmd))[:300]},
                         "cmd": cmd, "cwd": cwd, "roots": roots, "via": via,
@@ -480,6 +488,8 @@ def units(root: Path, model: dict, exclude=None) -> dict:
             svcs = doc.get("services") if isinstance(doc, dict) else None
             if not isinstance(svcs, dict):
                 continue
+            if len(svcs) > MAX_SERVICES:
+                warnings.append(f"{pre + f}: more than {MAX_SERVICES} services; the rest are left out")
             for sname, s in list(svcs.items())[:MAX_SERVICES]:
                 if not isinstance(s, dict):
                     continue
@@ -590,6 +600,10 @@ def units(root: Path, model: dict, exclude=None) -> dict:
                             f"the command of {u['name']!r} names no code archplan could map to a component")
         out.append({"name": name, "via": u["via"], "sources": [u["source"]], "roots": roots, "components": comps,
                     "depends": u["depends"]})
+    for what, lst, cap in (("deployable units", out, MAX_UNITS), ("infrastructure services", infra, MAX_SERVICES),
+                           ("management commands", commands, 500)):
+        if len(lst) > cap:
+            warnings.append(f"more than {cap} {what}; the rest are left out")
     return {"units": out[:MAX_UNITS], "infra": infra[:MAX_SERVICES], "commands": commands[:500],
             "files": [pre + f for f in found], "warnings": warnings}
 

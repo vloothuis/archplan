@@ -44,7 +44,7 @@ STATUSES = ("proposed", "confirmed")
 ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,59}")
 PATTERN = re.compile(r"[A-Za-z0-9_.:*?/@\[\]!+-]{1,200}")
 FLOW_ID = re.compile(r"[^\x00-\x1f\x7f]{1,400}")
-CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f  ]")
+CTRL = re.compile("[\\x00-\\x08\\x0b-\\x1f\\x7f-\\x9f\\u2028\\u2029]")  # C0, DEL, C1 (incl. CSI), line separators
 MAX_ENTRIES, MAX_FLOWS, MAX_LIST, MAX_CONFIRMED = 500, 50, 20, 2000
 TEXT = {"name": 120, "description": 2000, "context": 2000}
 ITEM = 300
@@ -127,6 +127,8 @@ def clean(data) -> tuple:
     raw = data.get("entries") if isinstance(data, dict) else None
     if raw is not None and not isinstance(raw, list):
         return [], [".archplan/boundaries.json: entries must be a list"]
+    if len(raw or []) > MAX_ENTRIES:
+        warnings.append(f".archplan/boundaries.json: more than {MAX_ENTRIES} entries; the rest are left out")
     for e in (raw or [])[:MAX_ENTRIES]:
         try:
             x = check(e)
@@ -180,10 +182,12 @@ class Boundaries(JsonStore):
     def propose(self, entries: list, note: str = "", by: str = "agent") -> list:
         """Add or replace proposed entries. A confirmed entry stays as it is:
         the human changes it in the editor."""
-        if not isinstance(entries, list) or not entries:
-            raise BoundaryError("entries must be a non-empty list")
+        if not isinstance(entries, list) or not entries or len(entries) > MAX_ENTRIES:
+            raise BoundaryError(f"entries must be a list of 1 to {MAX_ENTRIES}")
+        if not all(isinstance(e, dict) for e in entries):
+            raise BoundaryError("each entry must be an object")
         new = [check({**e, "status": "proposed", "by": by, "updated": stamp(),
-                      **({"note": note} if note else {})}) for e in entries[:MAX_ENTRIES]]
+                      **({"note": note} if note else {})}) for e in entries]
         ids = [e["id"] for e in new]
         if len(set(ids)) != len(ids):
             raise BoundaryError("entry ids must be unique")
@@ -249,10 +253,12 @@ def resolve(flows: list, nodes: dict, entries: list, markers: list) -> None:
     trusted, colocated or undeclared. markers: [{"id", "file", "line",
     "function", "files"}] from `boundary=` declarations."""
     by_id = {e["id"]: e for e in entries}
+    cf = {e["id"]: set(e.get("confirmed_flows") or ()) if e["status"] == "confirmed" else set() for e in entries}
     for f in flows:
-        hits = [e for e in entries if e["status"] == "confirmed" and f["id"] in e.get("confirmed_flows", ())]
+        hits = [e for e in entries if f["id"] in cf[e["id"]]]
+        hit_ids = {e["id"] for e in hits}
         unconfirmed = [{"id": e["id"], "kind": e["kind"], "status": e["status"]} for e in entries
-                       if e not in hits and matches(e, f)]
+                       if e["id"] not in hit_ids and matches(e, f)]
         bnd = [e for e in hits if e["kind"] == "boundary"]
         trusted = [e for e in hits if e["kind"] == "trusted"]
         marks = [m for m in markers if flow_has(f, m)]
@@ -269,11 +275,14 @@ def resolve(flows: list, nodes: dict, entries: list, markers: list) -> None:
             e = by_id.get(m["id"])
             b.update(state="declared", id=m["id"], name=e["name"] if e else m["id"], source="marker",
                      at=f"{m['file']}:{m['line']}")
-            if e:
+            if e and f["id"] in cf[e["id"]]:
                 b["assumptions"] = list(e.get("assumptions") or [])
-                if f["id"] not in e.get("confirmed_flows", ()):
-                    b["note"] = ("the entry's controls count only for the flows it was confirmed for"
-                                 if e["status"] == "confirmed" else "the entry is proposed, not confirmed")
+            elif e:
+                # Only what a person confirmed for this flow describes it; a proposal's text stays out.
+                b["note"] = ("the entry's description counts only for the flows it was confirmed for"
+                             if e["status"] == "confirmed" else "the entry is proposed, not confirmed")
+                if e["status"] != "confirmed":
+                    b["name"] = m["id"]
             else:
                 b["note"] = "named in code, not described in .archplan/boundaries.json"
         elif trusted:
@@ -289,9 +298,10 @@ def resolve(flows: list, nodes: dict, entries: list, markers: list) -> None:
                      note="no confirmed declaration: assumed to cross an untrusted network")
         e = by_id.get(b.get("id")) if b.get("id") else None
         if e:
-            for k in ("description", "context"):
-                if e.get(k):
-                    b[k] = e[k]
+            if f["id"] in cf[e["id"]]:
+                for k in ("description", "context"):
+                    if e.get(k):
+                        b[k] = e[k]
             b["status"] = e["status"]
         f["boundary"] = b
 

@@ -376,8 +376,21 @@ def for_project(p) -> dict:
     return out
 
 
+CONTROL = re.compile("[\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]")
+
+
+def safe(s) -> str:
+    """Text from the repository, made safe for a terminal: no escape sequences or line breaks."""
+    return CONTROL.sub(" ", str(s))
+
+
 def text(d: dict) -> str:
-    """A short report for people."""
+    """A short report for people. Every string can come from the repository,
+    so each line goes through safe()."""
+    return "\n".join(safe(x) for x in _text(d).split("\n"))
+
+
+def _text(d: dict) -> str:
     names = {n["id"]: n["name"] for n in d["nodes"]}
     lines = []
     for kind, title in (("process", "Processes"), ("store", "Data stores"), ("external", "Outside parties")):
@@ -443,6 +456,10 @@ def save(p, entry: dict) -> dict:
 
 
 def entries_text(entries: list, warnings: list) -> str:
+    return "\n".join(safe(x) for x in _entries_text(entries, warnings).split("\n"))
+
+
+def _entries_text(entries: list, warnings: list) -> str:
     lines = []
     for e in entries:
         lines.append(f"{e['id']:<24} {e['kind']:<9} {e['status']:<10} {e['name']}")

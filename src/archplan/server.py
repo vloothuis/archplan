@@ -327,6 +327,8 @@ def make_handler(p: Project, store: Store):
                                            **changes(p, store, agents)})
                 if len(parts) == 4 and parts[:2] == ["api", "boundaries"] and parts[3] in ("confirm", "reject", "remove"):
                     from . import boundaries as bnd, dfd
+                    if not isinstance(b, dict):
+                        raise ValueError("the body must be an object")
                     with arch_lock:
                         if parts[3] == "confirm":
                             if not isinstance(b.get("fingerprint"), str):
@@ -376,7 +378,7 @@ def make_handler(p: Project, store: Store):
                 b = self.body() or {}
                 if len(parts) == 3 and parts[:2] == ["api", "boundaries"]:
                     from . import dfd
-                    if not isinstance(b.get("entry"), dict) or b["entry"].get("id") != parts[2]:
+                    if not isinstance(b, dict) or not isinstance(b.get("entry"), dict) or b["entry"].get("id") != parts[2]:
                         raise ValueError("entry must be an object with the id of the path")
                     with arch_lock:
                         e = dfd.save(p, b["entry"])

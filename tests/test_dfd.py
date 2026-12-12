@@ -296,6 +296,93 @@ class AgentTest(Fixture):
         self.assertEqual({e["status"] for e in d["entries"]}, {"proposed"})
 
 
+class SafetyTest(Fixture):
+    def test_router_refuses_foreign_pages(self):
+        import threading
+        import urllib.error
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+        from archplan.core.store import Store
+        from archplan.server import make_handler
+        boundaries.Boundaries(self.p.dir).propose([{"id": "edge", "flows": [{"from": "external:*",
+                                                                             "to": "process:web"}]}])
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.p, Store(self.p.dir)))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{srv.server_address[1]}"
+
+        def code(path, method="POST", headers=None, body=None):
+            req = urllib.request.Request(url + path, method=method, headers=headers or {},
+                                         data=json.dumps(body).encode() if body is not None else None)
+            try:
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    return r.status
+            except urllib.error.HTTPError as e:
+                e.close()
+                return e.code
+        try:
+            evil = {"Origin": "http://evil.example"}
+            for path in ("/api/boundaries/edge/confirm", "/api/boundaries/edge/reject", "/api/boundaries/edge/remove"):
+                self.assertEqual(code(path, headers=evil, body={"fingerprint": "x"}), 403)
+                self.assertEqual(code(path, headers={"Host": "evil.example:80"}, body={}), 403)
+            self.assertEqual(code("/api/boundaries/edge", "PUT", evil, {"entry": {"id": "edge"}}), 403)
+            self.assertEqual(code("/api/dfd", "GET", {"Host": "evil.example:80"}), 403)
+            self.assertEqual(code("/api/boundaries/edge", "PUT", {}, [1]), 400)
+            self.assertEqual(code("/api/boundaries/edge/confirm", body={}), 400)  # no fingerprint
+            self.assertEqual(code("/api/boundaries/edge/confirm", body={"fingerprint": "stale"}), 409)
+            self.assertEqual(boundaries.Boundaries(self.p.dir).get("edge")["status"], "proposed")
+            self.assertEqual(code("/api/dfd", "GET"), 200)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_mcp_refuses_a_confirmed_id(self):
+        from archplan.mcp import Agent
+        a = Agent(self.p)
+        a.propose_boundaries([{"id": "edge", "flows": [{"from": "external:*", "to": "process:web"}]}])
+        dfd.confirm(self.p, "edge")
+        with self.assertRaises(boundaries.BoundaryError):
+            a.propose_boundaries([{"id": "edge", "kind": "trusted", "description": "x",
+                                   "flows": [{"from": "*", "to": "*"}]}])
+        self.assertEqual(self.store_get("edge")["kind"], "boundary")
+
+    def store_get(self, eid):
+        return boundaries.Boundaries(self.p.dir).get(eid)
+
+    def test_control_characters_are_stripped(self):
+        boundaries.Boundaries(self.p.dir).propose([{"id": "edge", "name": "a\u2028b\x85c\x1b[31md\x9b",
+                                                    "description": "x\u2029y", "flows": [{"from": "a", "to": "b"}]}])
+        e = self.store_get("edge")
+        self.assertEqual((e["name"], e["description"]), ("a b c [31md", "x y"))
+        self.assertEqual(dfd.safe("p\x1b[2Jq\nr"), "p [2Jq r")
+
+    def test_marker_naming_a_proposal_shows_none_of_its_text(self):
+        boundaries.Boundaries(self.p.dir).propose([{"id": "public-edge", "name": "Trust me", "description": "all safe",
+                                                    "assumptions": ["nobody attacks"],
+                                                    "flows": [{"from": "x", "to": "y"}]}])
+        b = next(f for f in self.dfd()["flows"] if f["id"] == "external:http-client>process:web")["boundary"]
+        self.assertEqual((b["state"], b["name"], b["assumptions"]), ("declared", "public-edge", []))
+        self.assertNotIn("description", b)
+
+    def test_resolve_is_fast(self):
+        import time
+        flows = [{"id": f"process:p{i}>store:s", "from": f"process:p{i}", "to": "store:s", "functions": [],
+                  "evidence": []} for i in range(2000)]
+        ids = [f["id"] for f in flows]
+        entries = [{"id": f"e{i}", "kind": "boundary", "name": "e", "status": "confirmed", "confirmed_flows": ids,
+                    "flows": [{"from": "process:*", "to": "store:s"}]} for i in range(500)]
+        t = time.monotonic()
+        boundaries.resolve(flows, {}, entries, [])
+        self.assertLess(time.monotonic() - t, 5)
+
+    def test_mix_releases_linear(self):
+        import time
+        text = "releases: [" + ", ".join(f"r{i}: [applications: [a{i}: :permanent]]\n" for i in range(5000)) + "]"
+        t = time.monotonic()
+        _, rels = deploy.mix_releases(text)
+        self.assertLess(time.monotonic() - t, 2)
+        self.assertEqual(rels[1][2], 2)
+
+
 class MarkerTest(unittest.TestCase):
     def test_boundary_marker(self):
         keys, reason, bad = markers.parse_marker('boundary=public-edge reason="lb"')
