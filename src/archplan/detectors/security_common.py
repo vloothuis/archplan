@@ -106,7 +106,17 @@ def call_file(ctx, message: dict) -> str | None:
         for x in sigs:
             for t in tails(x["id"]):
                 by_tail.setdefault((x.get("component"), t), set()).add(x.get("file"))
-        _files[key] = (ctx.model, {x["id"]: x.get("file") for x in sigs}, by_tail)
+        _files[key] = (ctx.model, {x["id"]: x.get("file") for x in sigs}, by_tail, {})
+    memo = _files[key][3]  # per message: hit() asks once per declared function
+    seen = memo.get(id(message))
+    if seen and seen[0] is message and seen[1] == (message.get("label"), message.get("id"), message.get("to")):
+        return seen[2]
+    f = _call_file(ctx, message, key)
+    memo[id(message)] = (message, (message.get("label"), message.get("id"), message.get("to")), f)
+    return f
+
+
+def _call_file(ctx, message: dict, key: int) -> str | None:
     label = (message.get("label") or (message.get("id") or "").split(":", 1)[-1]).strip()
     fid = CALL.match(label).group(1).strip()
     if fid in _files[key][1]:
