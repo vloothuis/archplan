@@ -161,6 +161,25 @@ class TargetOpsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.editor([], intent=5)
 
+    def test_largest_batch_is_fast(self):
+        import time
+        m = copy.deepcopy(MODEL)
+        m["components"].update({f"c{i}": {"name": f"c{i}"} for i in range(200)})
+        m["dependencies"] = [{"from": f"c{i % 200}", "to": f"c{(i * 7 + 1) % 200}", "weight": 1, "evidence": ["a b"]}
+                             for i in range(20000)]
+        m["dependencies"] = list({(d["from"], d["to"]): d for d in m["dependencies"]}.values())
+        self.p.model_path.write_text(json.dumps(m))
+        ops = [put(f"cedge:{d['from']}->{d['to']}", {**d, "weight": 2}, d) for d in m["dependencies"]]
+        ops += [put(f"cedge:x{i}->y", {"from": f"x{i}", "to": "y"}, None) for i in range(20000 - len(ops))]
+        self.assertEqual(len(ops), 20000)
+        t0 = time.monotonic()
+        out = self.editor(ops)
+        self.assertLess(time.monotonic() - t0, 20)
+        self.assertEqual(len(out["applied"]), 20000)
+        t = self.target()
+        self.assertTrue(all(d["weight"] == 2 for d in t["dependencies"] if not d["from"].startswith("x")))
+        self.assertEqual(t["dependencies"][0]["evidence"], ["a b"])  # stored as JSON data, never executed
+
     def test_parallel_writers_lose_nothing(self):
         errors = []
 
@@ -191,6 +210,34 @@ class TargetOpsTest(unittest.TestCase):
             self.assertEqual((st, d["conflicts"], d["target_rev"]), (409, ["type:t1"], 1))
             st, d = call(url, "/api/target/ops", "POST", {"ops": [put("type:t1", {"name": 1}, {**t1, "doc": "a"})]})
             self.assertEqual(st, 400)
+            for ops in ([5], [{"op": "put", "item": 5, "value": {}}], [put("type:t1", t1, [[[[0]]]])]):
+                self.assertEqual(call(url, "/api/target/ops", "POST", {"ops": ops})[0], 400 if ops[0] == 5 or
+                                 ops[0]["item"] == 5 else 409)
+            deep = {"ops": [put("type:t1", {**t1, "doc": "x"}, {**t1, "doc": "a"})], "x": None}
+            nest = cur = {}
+            for _ in range(5000):
+                cur["a"] = {}
+                cur = cur["a"]
+            deep["ops"][0]["value"]["deep"] = nest
+            st, _ = call(url, "/api/target/ops", "POST", deep)
+            self.assertEqual(st, 400)
+            self.assertEqual(self.target()["types"]["t1"]["doc"], "a")
+            import http.client
+            host, port = url.rsplit("/", 1)[1].split(":")
+            # Another site's page may not write; neither may a host name other than this machine.
+            for headers in ({"Origin": "http://evil.example"}, {"Host": "evil.example"}):
+                c = http.client.HTTPConnection(host, int(port), timeout=10)
+                c.request("POST", "/api/target/ops", json.dumps({"ops": []}),
+                          {"Content-Type": "application/json", **headers})
+                self.assertEqual(c.getresponse().status, 403)
+                c.close()
+            # A body larger than the cap is refused before it is read.
+            c = http.client.HTTPConnection(host, int(port), timeout=10)
+            c.putrequest("POST", "/api/target/ops")
+            c.putheader("Content-Length", str(300 << 20))
+            c.endheaders()
+            self.assertEqual(c.getresponse().status, 400)
+            c.close()
         finally:
             srv.shutdown()
             srv.server_close()

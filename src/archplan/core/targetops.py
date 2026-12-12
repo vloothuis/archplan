@@ -171,11 +171,29 @@ def apply(m: dict, ops: list) -> list:
     """Apply put and remove ops to m in place, in order; return one line per op.
     Raises ItemConflict (listing every conflicting item) or ValueError, after
     which m may be partly changed: apply to a copy."""
+    try:
+        return _apply(m, ops)
+    except RecursionError:
+        raise ValueError("nested too deeply") from None
+
+
+def _apply(m: dict, ops: list) -> list:
     out, conflicts = [], []
+    # Dependencies by (from, to) while the ops apply, so a batch of n edge ops
+    # costs O(n), not O(n * dependencies). The canonical form sorts them again.
+    deps = m.get("dependencies") if isinstance(m.get("dependencies"), list) else []
+    edges, dups = {}, []
+    for d in deps:
+        k = (d.get("from"), d.get("to")) if isinstance(d, dict) else None
+        (dups.append(d) if k is None or k in edges else edges.__setitem__(k, d))
+    touched = False
     for op in ops:
+        if not isinstance(op, dict) or op.get("op") not in ("put", "remove"):
+            raise ValueError("an item op is {op: put or remove, item, value?, expect?}")
         key = op.get("item")
         kind, rest = parse_key(key)
-        cur = get(m, key)
+        ek = tuple(rest.split("->", 1)) if kind == "cedge" else None
+        cur = edges.get(ek, MISSING) if ek else get(m, key)
         if "expect" in op:
             want = MISSING if op["expect"] is None else op["expect"]
             if (cur is MISSING) != (want is MISSING) or (cur is not MISSING and canonical(cur) != canonical(want)):
@@ -184,17 +202,27 @@ def apply(m: dict, ops: list) -> list:
         if op["op"] == "remove":
             if cur is MISSING and "expect" not in op:
                 raise ValueError(f"no item {key}")
-            put(m, key, MISSING)
+            if ek:
+                edges.pop(ek, None)
+                touched = True
+            else:
+                put(m, key, MISSING)
             out.append(f"removed {key}")
             continue
         if "value" not in op:
             raise ValueError(f"put {key} needs a value")
         v = op["value"]
         check(v, item_schema(key), key)
-        if kind == "cedge" and (v.get("from"), v.get("to")) != tuple(rest.split("->", 1)):
-            raise ValueError(f"{key}: from and to must match the item")
-        put(m, key, v)
+        if ek:
+            if (v.get("from"), v.get("to")) != ek:
+                raise ValueError(f"{key}: from and to must match the item")
+            edges[ek] = v
+            touched = True
+        else:
+            put(m, key, v)
         out.append(f"{'set' if cur is not MISSING else 'added'} {key}")
     if conflicts:
         raise ItemConflict(conflicts)
+    if touched:
+        m["dependencies"] = list(edges.values()) + dups
     return out
