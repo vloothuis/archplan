@@ -272,7 +272,8 @@ progress.
 | `archplan profile` | the architecture profile and its rule breaks |
 | `archplan profile list` | the framework profiles that match, with their fit |
 | `archplan check` | new findings; exit 1 when there are any |
-| `archplan ci [--base REF]` | check for a pull request: findings new against the base, a summary and SARIF |
+| `archplan ci [--base REF]` | check for a pull request: findings new against the base, a summary with a diagram of changed dependencies, and SARIF |
+| `archplan diagram [--target\|--diff] [-o FILE.mmd\|.c4\|.svg\|.png]` | draw the model, the target or the change as Mermaid, LikeC4, SVG or PNG; `--focus ID` or `--collapse` for large models |
 | `archplan detectors` | the detectors, their needs, missing data and finding counts |
 | `archplan schema [tables]` | database tables, their owners, and foreign keys across components |
 | `archplan glossary candidates` | glossary candidate terms per component |

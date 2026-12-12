@@ -193,7 +193,8 @@ In a message, `@[Label](anchor)` mentions a model item, for example
 | `archplan profile [infer\|show] [--json]` | propose an architecture profile, or show how the code conforms to it |
 | `archplan profile list`, `archplan profile use NAME` | the framework profiles that match, with their fit; propose one of them |
 | `archplan check [--format github] [--all] [--update-baseline] [--tighten] [--loosen REASON] [--export] [--min-weight N] [--json]` | new findings and the ratchet; exit 1 when there are new findings or a ratchet metric got worse, 2 on errors |
-| `archplan ci [--base REF] [--base-model PATH] [--trust-config] [--no-export] [--summary PATH] [--sarif PATH] [--format github] [--all] [--min-weight N] [--json]` | check for a pull request: export, fail only on findings that are new against the base and the baseline, write a markdown summary and SARIF; exit codes as check. See [docs/ci.md](docs/ci.md) |
+| `archplan ci [--base REF] [--base-model PATH] [--trust-config] [--no-export] [--summary PATH] [--sarif PATH] [--diagram-dir DIR] [--no-diagram] [--format github] [--all] [--min-weight N] [--json]` | check for a pull request: export, fail only on findings that are new against the base and the baseline, write a markdown summary and SARIF; exit codes as check. See [docs/ci.md](docs/ci.md) |
+| `archplan diagram [--format c4\|mermaid\|svg\|png] [--target\|--diff] [--base-model PATH] [--focus ID] [--depth N] [--collapse] [--external] [--max-nodes N] [-o PATH]` | draw the model, the target, or what changes between them, as LikeC4, Mermaid, SVG or PNG. See [Diagrams](#diagrams) |
 | `archplan detectors [--json]` | each detector: group, needs, whether it is on, missing data and its finding count |
 | `archplan detectors enable\|disable\|trust\|run ID [--json]` | switch a detector on or off, approve an external one, or run one |
 | `archplan annotators [--json]` | which annotator reads and writes each declaration key, and whether it is approved |
@@ -212,6 +213,41 @@ In a message, `@[Label](anchor)` mentions a model item, for example
 | `archplan export-check FILE [--root DIR]` | check a model file against the exporter contract |
 | `archplan model check FILE... [--root DIR]` | `export-check`, and also fail when a file is not in [canonical form](src/archplan/format/archmodel.md#canonical-form) |
 | `archplan model format [--write] FILE...` | print a model file in canonical form, or write it back |
+
+## Diagrams
+
+`archplan diagram` draws components and the dependencies between them:
+
+- the as-is model (default), the target (`--target`), or what the target
+  changes (`--diff`);
+- `--base-model PATH` draws what changed from an older model file to the
+  as-is model, or to the target with `--diff`.
+
+In a diff, added components and dependencies are green, removed ones red
+and dashed, and renamed or moved components amber. A component whose id
+changed but whose path did not counts as renamed.
+
+| Format | Output |
+|---|---|
+| `mermaid` (default, `.mmd`, `.md`) | a `flowchart` that GitHub renders inline in Markdown |
+| `c4` (`.c4`) | a LikeC4 model: components as elements, nested by path, dependencies as relationships, and an `index` view. Run `likec4 start` in its folder |
+| `svg` (`.svg`) | a layered layout, top to bottom as in the editor, drawn in pure Python |
+| `png` (`.png`) | the SVG, rasterized with cairosvg, `rsvg-convert` or ImageMagick's `magick`; archplan tells you how to install one when none is there |
+
+The format comes from the extension of `-o`, or from `--format`.
+
+For a large model, `--focus ID` keeps a component (an id, name or glob such
+as `api.*`) and its neighbours up to `--depth N` steps away, and
+`--collapse` folds nested components into their top-level component.
+archplan refuses to draw more than `--max-nodes` components (150 by
+default). `--external` adds third-party components.
+
+LikeC4 does not allow a relationship between an element and its own
+ancestor. When a component depends on a component nested under it, or the
+other way round, the nested one moves up to be its sibling.
+
+`archplan ci` puts a diagram of the dependencies a pull request changes in
+its summary. See [docs/ci.md](docs/ci.md#diagrams).
 
 ## Hotspots
 
