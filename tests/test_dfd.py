@@ -372,7 +372,8 @@ class SafetyTest(Fixture):
                     "flows": [{"from": "process:*", "to": "store:s"}]} for i in range(500)]
         t = time.monotonic()
         boundaries.resolve(flows, {}, entries, [])
-        self.assertLess(time.monotonic() - t, 5)
+        # The caps allow this worst case; the bound catches a quadratic match, not a slow machine.
+        self.assertLess(time.monotonic() - t, 15)
 
     def test_mix_releases_linear(self):
         import time

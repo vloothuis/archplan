@@ -36,6 +36,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 DIR = ".archplan"
@@ -308,16 +309,60 @@ class Project:
         write_json(self.path("state.json"), st)
         return st
 
+    @contextmanager
+    def target_lock(self):
+        """Hold the target's lock file, shared by the editor server and the MCP
+        server, for one read-change-write of the target."""
+        import fcntl
+        # O_NOFOLLOW and O_NONBLOCK: a planted symlink or FIFO fails instead of redirecting or hanging.
+        fd = os.open(self.path(".target.lock"), os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK, 0o644)
+        with os.fdopen(fd, "a") as lf:
+            fcntl.flock(lf, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lf, fcntl.LOCK_UN)
+
     def save_target(self, target: dict, by: str, base_etag: str | None = None) -> int:
-        """Write the target model and bump its revision. by is 'editor' or 'agent'.
+        """Write the whole target model and bump its revision. by is 'editor' or 'agent'.
 
         base_etag is the as-is model the editor edited against. When it is the
         current model, a copy becomes the base, so the editor can later rebase
         the target onto a newer export."""
+        with self.target_lock():
+            return self._save_target(target, by, base_etag)
+
+    def update_target(self, fn, by: str, base_etag: str | None = None, **state) -> tuple:
+        """Apply fn to the current target (the as-is model when there is none
+        yet) under the target lock and save it: (fn's result, revision). Only
+        the items fn changes change in the file. The first target starts from
+        the current model, so that model becomes its base. state is saved with
+        it (the editor's intent)."""
+        with self.target_lock():
+            first = not self.target_path.exists()
+            if first and base_etag is None:
+                base_etag = etag(self.model_path)  # before the read, so a newer export is not taken as the base
+            m = read_json(self.target_path) if not first else read_json(self.model_path)
+            if not m:
+                raise ValueError("no model yet; run the export first (refresh_model)")
+            out = fn(m)
+            from .modelformat import dumps
+            from .safeio import read_bytes
+            try:
+                same = not first and read_bytes(self.target_path, MAX_JSON) == dumps(m).encode()
+            except OSError:
+                same = False
+            if same:
+                if state:
+                    self.set_state(**state)
+                return out, int(self.state().get("target_rev", 0))
+            return out, self._save_target(m, by, base_etag, **state)
+
+    def _save_target(self, target: dict, by: str, base_etag: str | None = None, **state) -> int:
         write_model(self.target_path, target)
         st = self.state()
         rev = int(st.get("target_rev", 0)) + 1
-        upd = {"target_rev": rev, "target_by": by}
+        upd = {**state, "target_rev": rev, "target_by": by}
         cur = etag(self.model_path)
         from .safeio import read_file
         if base_etag and base_etag == cur and st.get("base_etag") != cur:

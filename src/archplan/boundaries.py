@@ -254,11 +254,15 @@ def resolve(flows: list, nodes: dict, entries: list, markers: list) -> None:
     "function", "files"}] from `boundary=` declarations."""
     by_id = {e["id"]: e for e in entries}
     cf = {e["id"]: set(e.get("confirmed_flows") or ()) if e["status"] == "confirmed" else set() for e in entries}
+    pinned = [(e, cf[e["id"]]) for e in entries]
     for f in flows:
-        hits = [e for e in entries if f["id"] in cf[e["id"]]]
-        hit_ids = {e["id"] for e in hits}
-        unconfirmed = [{"id": e["id"], "kind": e["kind"], "status": e["status"]} for e in entries
-                       if e["id"] not in hit_ids and matches(e, f)]
+        fid = f["id"]
+        hits, unconfirmed = [], []
+        for e, ids in pinned:
+            if fid in ids:
+                hits.append(e)
+            elif matches(e, f):
+                unconfirmed.append({"id": e["id"], "kind": e["kind"], "status": e["status"]})
         bnd = [e for e in hits if e["kind"] == "boundary"]
         trusted = [e for e in hits if e["kind"] == "trusted"]
         marks = [m for m in markers if flow_has(f, m)]

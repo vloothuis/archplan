@@ -17,12 +17,17 @@ from . import __version__, brief, detectors, handover, hotspots, reload
 from .architecture import Architecture, ArchitectureError
 from .findings import Findings
 from .vocab import Vocab
-from .project import Project, ProjectError, UntrustedExport, etag, read_json, write_atomic, write_json
+from .project import MAX_JSON, Project, ProjectError, UntrustedExport, etag, read_json, write_atomic, write_json
 from .handover import Handovers
 from .store import Conflict, NotFound, Store, wait
+from .core import targetops
+from .core.targetops import ItemConflict
+from .model import apply_to_target
 from .suggestions import Suggestions, pick, preview
 
 FINDING_ACTIONS = {"dismiss": "dismissed", "accept": "accepted", "reopen": "new", "discuss": None}
+TARGET_OPS_MAX = 20000  # item ops in one editor request; a rebase onto a new export sends many
+CONFLICTS_SHOWN = 100  # item keys a 409 lists
 LONG_POLL = 25.0  # seconds the editor's request for changes may wait
 STATIC = Path(str(resources.files("archplan") / "static"))
 
@@ -110,8 +115,15 @@ def make_handler(p: Project, store: Store):
             self.wfile.write(body)
 
         def body(self):
-            n = int(self.headers.get("Content-Length") or 0)
-            return json.loads(self.rfile.read(n) or b"null")
+            n = self.headers.get("Content-Length") or "0"
+            if not n.isdigit():
+                raise ValueError("bad Content-Length")
+            if int(n) > MAX_JSON:
+                raise ValueError(f"request body larger than {MAX_JSON >> 20} MB")
+            try:
+                return json.loads(self.rfile.read(int(n)) or b"null")
+            except RecursionError:
+                raise ValueError("request body nested too deeply") from None
 
         def local_origin(self) -> bool:
             """Refuse writes from other sites' pages (a browser on this machine
@@ -287,6 +299,8 @@ def make_handler(p: Project, store: Store):
             parts = self.path.strip("/").split("/")
             try:
                 b = self.body() or {}
+                if parts == ["api", "target", "ops"]:
+                    return self.send_json(target_ops(p, b))
                 if parts == ["api", "threads"]:
                     return self.send_json(store.create(b["anchor"], b.get("label", ""), b["text"],
                                                        b.get("author", "human"), b.get("kind"), b.get("options"),
@@ -373,6 +387,10 @@ def make_handler(p: Project, store: Store):
                         export_lock.release()
                     self.tick()
                     return self.send_json({"ok": True, "counts": n, **changes(p, store, agents)})
+            except ItemConflict as e:
+                return self.send_json({"error": str(e), "conflicts": e.items[:CONFLICTS_SHOWN],
+                                       "conflict_count": len(e.items),
+                                       "target_rev": p.state().get("target_rev", 0)}, HTTPStatus.CONFLICT)
             except UntrustedExport as e:
                 return self.send_json({"error": str(e)}, HTTPStatus.FORBIDDEN)
             except ArchitectureError as e:
@@ -400,11 +418,6 @@ def make_handler(p: Project, store: Store):
                     with arch_lock:
                         e = dfd.save(p, b["entry"])
                     return self.send_json({"entry": e, **changes(p, store, agents)})
-                if self.path == "/api/target":
-                    rev = p.save_target(b["target"], "editor", b.get("base_etag"))
-                    if "intent" in b:
-                        p.set_state(intent=b["intent"])
-                    return self.send_json({"ok": True, "target_rev": rev})
                 if self.path == "/api/plan":
                     write_atomic(p.path("plan.md"), b.get("md", ""))
                     write_atomic(p.path("plan.json"), b.get("json", "{}"))
@@ -433,6 +446,28 @@ def make_handler(p: Project, store: Store):
             self.send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
 
     return Handler
+
+
+def target_ops(p: Project, b: dict) -> dict:
+    """Apply the editor's item ops (put and remove, see core/targetops) to the
+    target as it is on disk. All apply or none; an op whose expected item
+    changed meanwhile raises ItemConflict."""
+    if not isinstance(b, dict):
+        raise ValueError("the body must be an object")
+    ops = b.get("ops")
+    if not isinstance(ops, list) or len(ops) > TARGET_OPS_MAX:
+        raise ValueError(f"ops must be a list of at most {TARGET_OPS_MAX} ops")
+    if any(not isinstance(o, dict) or o.get("op") not in ("put", "remove") for o in ops):
+        raise ValueError("the editor sends put and remove ops only")
+    state = {}
+    if "intent" in b:
+        if not isinstance(b["intent"], str):
+            raise ValueError("intent must be a string")
+        state["intent"] = b["intent"]
+    base = b.get("base_etag")
+    done, rev = apply_to_target(p, ops, "editor", base if isinstance(base, str) else None,
+                                apply=targetops.apply, **state)
+    return {"ok": True, "target_rev": rev, "applied": done}
 
 
 def draft_thread(p: Project, store: Store, components=None, note=None) -> dict:
