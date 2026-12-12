@@ -147,14 +147,16 @@ class SeqOutlineTest(unittest.TestCase):
     def test_hostile_labels_and_ids_stay_data(self):
         msgs = [msg("__proto__", "<b>", "constructor", "<script>" + "x" * 200),
                 msg("__proto__", "constructor", "__proto__", None, depth="1"),
-                {"id": None, "from": None, "to": 7, "label": {"a": 1}}]
+                {"id": None, "from": None, "to": 7, "label": {"a": 1}},
+                msg(4, "a", "b", "x\u2028y\u0085z `$(id)` *md*")]
         L = self.layout(msgs=msgs, parts=[{"id": "<b>", "name": None}])
-        self.assertEqual([r["id"] for r in L["rows"]], ["m:__proto__", "m:__proto__#2", "m:"])
+        self.assertEqual([r["id"] for r in L["rows"]], ["m:__proto__", "m:__proto__#2", "m:", "m:4"])
+        self.assertEqual(L["rows"][3]["label"], "b.x\u2028y\u0085z `$(id)` *md*")
         self.assertEqual(len(L["rows"][0]["label"]), 60)
         self.assertTrue(L["rows"][0]["label"].startswith("constructor.<script>"))
         self.assertEqual(L["rows"][1]["parent"], "m:__proto__")
         self.assertEqual(L["cols"][0]["full"], "<b>")
-        self.assertEqual([c["id"] for c in L["cols"]], ["<b>", "constructor", "__proto__", "", "7"])
+        self.assertEqual([c["id"] for c in L["cols"]], ["<b>", "constructor", "__proto__", "", "7", "a", "b"])
 
     def test_deep_and_large_sequences(self):
         deep = [msg(i, f"p{i}", f"p{i + 1}") for i in range(5000)]
