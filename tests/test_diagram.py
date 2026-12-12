@@ -68,9 +68,10 @@ class BuildTest(unittest.TestCase):
         m = model({"a": ("a", "src/a"), "a.x": ("x", "src/a/x"), "a.y": ("y", "./src/a/y/"), "r": ("r", ".")},
                   [("a", "a.x")])
         g = diagram.build(m)
-        self.assertIsNone(g.nodes["a.x"]["parent"])
-        self.assertEqual(g.nodes["a.y"]["parent"], "a")
-        self.assertIsNone(g.nodes["r"]["parent"])
+        par = diagram.nest(g)
+        self.assertIsNone(par["a.x"])
+        self.assertEqual(par["a.y"], "a")
+        self.assertIsNone(par["r"])
         self.assertIn("\n    y = component 'y'", diagram.likec4(g))
 
     def test_size_cap(self):
@@ -144,13 +145,21 @@ class HostileModelTest(unittest.TestCase):
             else:
                 diagram.mermaid(g), diagram.svg(g), diagram.likec4(g)
         self.assertIn("no diagram", ci.change_diagram(bad[2], OLD, [])["note"])
+        inf = json.loads('{"format": "archmodel/1", "components": {"a": {}, "b": {}}, '
+                         '"dependencies": [{"from": "a", "to": "b", "weight": Infinity}]}')
+        with self.assertRaisesRegex(diagram.DiagramError, "malformed"):
+            diagram.build(inf)
+        self.assertIn("no diagram", ci.change_diagram(OLD, inf, [])["note"])
+        huge = {"format": "archmodel/1", "components": {f"c{i}": {} for i in range(diagram.MODEL_COMPONENTS + 1)}}
+        with self.assertRaisesRegex(diagram.DiagramError, "too large"):
+            diagram.build(huge)
 
     def test_worst_case_size_and_time(self):
         """The largest graph the command draws by default: 150 components, 600
         dependencies that span many layers, and labels at the length cap."""
         import time
         n = diagram.MAX_NODES
-        comps = {f"c{i}": ("w" * 200 + str(i), f"src/{'d/' * 30}c{i}") for i in range(n)}
+        comps = {f"c{i}": ("&" * 200 + str(i), f"src/{'d/' * 30}c{i}") for i in range(n)}
         deps = [(f"c{i}", f"c{j}") for i in range(n) for j in (i + 1, i + 7, i + 31, n - 1 - i) if j < n and j != i]
         deps = deps[:diagram.MAX_EDGES]
         m = model(comps, deps)
@@ -159,8 +168,21 @@ class HostileModelTest(unittest.TestCase):
         diagram.check_size(g)
         texts = [diagram.mermaid(g), diagram.svg(g), diagram.likec4(g)]
         took = time.monotonic() - t
-        self.assertLess(took, 10, took)
-        self.assertLess(max(len(x) for x in texts), 2_000_000)
+        self.assertLess(took, 5, took)
+        self.assertLess(max(len(x) for x in texts), 1_000_000)
+
+    def test_large_nested_model_in_ci(self):
+        """Folding and nesting work on the whole model before the cap."""
+        import time
+        n = 4000
+        comps = {f"c{i}": (f"c{i}", "src/" + "/".join(f"c{j}" for j in range(i % 50 + 1)) + f"/x{i}")
+                 for i in range(n)}
+        old = model(comps, [(f"c{i}", f"c{i + 1}") for i in range(n - 1)])
+        new = model(comps, [(f"c{i + 1}", f"c{i}") for i in range(n - 1)])
+        t = time.monotonic()
+        d = ci.change_diagram(old, new, [])
+        self.assertLess(time.monotonic() - t, 5)
+        self.assertIn("too many to draw", d["note"])
 
 
 class LayoutTest(unittest.TestCase):

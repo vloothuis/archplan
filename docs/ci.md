@@ -222,9 +222,13 @@ symlinked folder inside the repository, because in CI it may be inside the
 pull request's checkout.
 
 Labels come from the code, so the pull request's author chooses them.
-archplan escapes them for each format and never copies a component id into
-a diagram as syntax: Mermaid nodes get generated ids, and a label keeps
-only letters, digits, spaces and `_./:-+@,=()`.
+archplan escapes them for each format and does not copy a component id
+into a diagram unchanged. Mermaid nodes get generated ids (`n0`, `n1`, ...),
+and a Mermaid label keeps only letters, digits, spaces and `_./:-+@,=()`.
+SVG text is XML-escaped; LikeC4 ids keep only `a-z`, `0-9` and `_`, and
+LikeC4 strings lose their quotes and backslashes. Every label loses control
+and invisible formatting characters, such as line separators and bidi
+overrides, and is cut at 60 characters.
 
 ### SARIF
 
@@ -330,38 +334,74 @@ diagram on the pull request itself, post the summary as a comment: GitHub
 renders its Mermaid block. Upload the SVG and PNG files as an artifact; the
 run page links to it.
 
+`archplan ci` runs the export command, which is the pull request's code.
+Keep any token that can write out of that job: run the check with a
+read-only token, and post the comment from a second job that does not run
+the pull request's code.
+
 ```yaml
+name: Architecture
+on:
+  pull_request:
+
 permissions:
   contents: read
-  pull-requests: write     # for the comment
 
+jobs:
+  archplan:
+    runs-on: ubuntu-latest
     steps:
-      # ... checkout, setup and install as above ...
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # ... set up Python, the exporter, and install archplan, as above ...
       - run: >
-          archplan ci --base origin/${{ github.base_ref }} --format github
+          archplan ci --base "origin/$BASE_REF" --format github
           --summary archplan-summary.md --diagram-dir archplan-diagrams
         env:
           ARCHPLAN_CI_TRUST: "1"
+          BASE_REF: ${{ github.base_ref }}
+      - if: always()
+        run: test -f archplan-summary.md && cat archplan-summary.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: archplan-diagrams
-          path: archplan-diagrams/
-      - if: always() && hashFiles('archplan-summary.md') != ''
-        run: gh pr comment ${{ github.event.pull_request.number }} --body-file archplan-summary.md --edit-last --create-if-none
+          name: archplan
+          path: |
+            archplan-summary.md
+            archplan-diagrams/
+
+  comment:
+    needs: archplan
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: archplan
+      - run: >
+          gh pr comment "$PR" --repo "$REPO" --body-file archplan-summary.md
+          --edit-last --create-if-none
         env:
           GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
 ```
 
-`--summary PATH` writes the file instead of appending to the job summary;
-add `cat archplan-summary.md >> "$GITHUB_STEP_SUMMARY"` to have both.
+Pin the actions to a commit SHA in your own workflow. `--summary PATH`
+writes the file instead of appending to the job summary, so the example
+appends it itself.
 
-Do not use `pull_request_target` to get a token that can write to a pull
-request from a fork. That event runs with the base repository's secrets
-and write token, and `archplan ci` runs the export command, so the fork's
-code would run with them. On forks the comment step fails and the job
-summary and artifact still work.
+The comment job runs only for pull requests from this repository. A pull
+request from a fork gets a read-only token, so posting would fail; there,
+the job summary and the artifact still show the diagram. Do not use
+`pull_request_target` to get a write token for forks. That event runs with
+the base repository's secrets and write token, and `archplan ci` runs the
+export command, so the fork's code would run with them.
 
 Images inside a comment need a URL that GitHub can fetch, such as a file
-committed to a branch. That needs a write token in the pull request's job,
-so archplan does not recommend it.
+committed to a branch. That needs a write token in the job that runs the
+pull request's code, so archplan does not recommend it.

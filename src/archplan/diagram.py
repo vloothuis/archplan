@@ -31,6 +31,7 @@ LABEL_MAX = 60
 MAX_NODES = 150
 MAX_EDGES = 600
 FORMATS = ("mermaid", "c4", "svg", "png")
+MODEL_COMPONENTS, MODEL_DEPENDENCIES = 20000, 200000   # what build() reads at all
 
 
 class DiagramError(ValueError):
@@ -39,7 +40,7 @@ class DiagramError(ValueError):
 
 @dataclass
 class Graph:
-    """nodes: {id: {label, path, parent, status, finding, kind}};
+    """nodes: {id: {label, path, status, finding, kind}};
     edges: {(from, to): {weight, status}}."""
     nodes: dict = field(default_factory=dict)
     edges: dict = field(default_factory=dict)
@@ -147,11 +148,16 @@ def build(model: dict, other: dict | None = None, **kw) -> Graph:
     """A Graph of model, or of the change from model (old) to other (new).
     A malformed model (a list where a dict belongs, a weight that is not a
     number) raises DiagramError."""
+    for m in (model, other):
+        if isinstance(m, dict) and (len(m.get("components") or ()) > MODEL_COMPONENTS
+                                    or len(m.get("dependencies") or ()) > MODEL_DEPENDENCIES):
+            raise DiagramError(f"the model is too large to draw (more than {MODEL_COMPONENTS} components or "
+                               f"{MODEL_DEPENDENCIES} dependencies)")
     try:
         return build_graph(model, other, **kw)
     except DiagramError:
         raise
-    except (TypeError, ValueError, AttributeError, KeyError) as e:
+    except (TypeError, ValueError, AttributeError, KeyError, ArithmeticError, RecursionError) as e:
         raise DiagramError(f"the model is malformed: {type(e).__name__}: {clean(e, 200)}") from e
 
 
@@ -176,7 +182,6 @@ def build_graph(model: dict, other: dict | None = None, *, focus=(), depth: int 
         keep = focused(g, focus, depth)
         g.nodes = {c: v for c, v in g.nodes.items() if c in keep}
         g.edges = {k: v for k, v in g.edges.items() if k[0] in keep and k[1] in keep}
-    nest(g, {**oc, **nc})
     return g
 
 
@@ -215,12 +220,12 @@ def focused(g: Graph, focus, depth: int) -> set:
     return keep
 
 
-def nest(g: Graph, comps: dict) -> None:
-    """Set each node's parent for LikeC4. A child that has a dependency on
+def nest(g: Graph) -> dict:
+    """{id: parent id or None} for LikeC4, from the components' paths. A child that has a dependency on
     or from one of its ancestors is lifted to be that ancestor's sibling:
     LikeC4 does not allow a relationship between an element and its own
     ancestor."""
-    par = {c: p for c, p in parents({c: comps[c] for c in g.nodes}).items()}
+    par = parents({c: {"path": n.get("path")} for c, n in g.nodes.items()})
 
     def ancestors(c):
         out, seen = [], set()
@@ -241,8 +246,7 @@ def nest(g: Graph, comps: dict) -> None:
                     moved = True
         if not moved:
             break
-    for c in g.nodes:
-        g.nodes[c]["parent"] = par.get(c)
+    return {c: par.get(c) for c in g.nodes}
 
 
 def check_size(g: Graph, max_nodes: int = MAX_NODES, max_edges: int = MAX_EDGES) -> None:
@@ -350,13 +354,14 @@ C4_STYLE = {"added": ("green", "solid"), "removed": ("red", "dashed"), "changed"
 
 def likec4(g: Graph) -> str:
     ids = c4_ids(g)
+    parent = nest(g)
     kids = {}
-    for c, n in g.nodes.items():
-        kids.setdefault(n.get("parent"), []).append(c)
+    for c in g.nodes:
+        kids.setdefault(parent[c], []).append(c)
     fqn = {}
 
     def path(c, seen=()):
-        p = g.nodes[c].get("parent")
+        p = parent[c]
         return (path(p, seen + (c,)) + "." if p and p not in seen else "") + ids[c]
 
     for c in g.nodes:

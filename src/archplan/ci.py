@@ -17,7 +17,8 @@ adds four things:
              and SARIF 2.1.0 for code scanning (--sarif).
   diagram    with a base, a Mermaid diagram of the dependencies the PR
              adds or removes, in the summary; --diagram-dir also writes
-             SVG (and PNG, when a rasterizer is installed) before and after.
+             before.svg, after.svg and diff.svg (and PNG, when a rasterizer
+             is installed).
   reminder   a notice when a ratchet metric got better, with the command
              that keeps the better value.
 
@@ -282,7 +283,9 @@ def change_diagram(base_model: dict | None, head_model: dict | None, failing: li
         except diagram.DiagramError as e:
             return {"note": f"no diagram: {e}"}
         if g is None:
-            return None
+            # The collapsed pass can fold every change into one component.
+            return None if not collapse else {"note": "the dependencies that changed are all inside top-level "
+                                                      "components and too many to draw here."}
         if len(g.nodes) <= diagram.PR_NODES and len(g.edges) <= diagram.PR_EDGES:
             return {"graph": g, "keep": keep, "collapsed": collapse}
     added = sum(1 for e in g.edges.values() if e["status"] == "added")
