@@ -177,7 +177,7 @@ pre.raw{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
 #outline .oll{--c:#64748b;cursor:pointer}#outline .oll .olw{fill:none;stroke:var(--c);stroke-width:1.5}#outline .oll .olhead,#outline .oll .oldot{fill:var(--c)}#outline .olhitl{fill:none;stroke:transparent;stroke-width:9}#outline .oll.added{--c:var(--add)}#outline .oll.changed{--c:var(--chg)}#outline .oll.removed{--c:var(--rem)}#outline .oll.removed .olw{stroke-dasharray:5 3;opacity:.75}#outline .oll.viol{--c:#dc2626}#outline .oll.viol .olw{stroke-width:2.5}
 #outline .oll.fhi{--c:#dc2626}#outline .oll.fhi .olw{stroke-width:3}#outline .oll.msel{--c:#f59e0b}#outline .oll.sel{--c:var(--acc)}#outline .oll.sel .olw{stroke-width:3}#outline svg.olfocus .oll{opacity:.22}#outline svg.olfocus .oll.hot{opacity:1}#outline .oll.hot .olw{stroke-width:2.75}
 #roles{overflow:hidden;cursor:grab}#canvas.panning #roles,#canvas.space #roles{cursor:grabbing}.rempty{padding:60px 30px;color:var(--mute);text-align:center}
-#seq{overflow:hidden;cursor:grab}#cy{cursor:grab}#canvas.panning #cy,#canvas.panning #seq,#canvas.space #cy,#canvas.space #seq{cursor:grabbing}#canvas.space #cy *,#canvas.space #seq *{cursor:grabbing!important}
+#seq{overflow:hidden;cursor:grab}#seq .sqhit{fill:transparent;cursor:pointer}#seq .sqrow:hover .sqhit{fill:#f1f5f9}#seq .sqrow.sel .sqhit{fill:rgba(37,99,235,.14)}#seq .sqrow.msel .sqhit{fill:rgba(245,158,11,.22)}#seq .sqrow.pl .sqhit{fill:rgba(0,114,178,.13);stroke:#0072B2;stroke-width:1.5}#seq .sqrow.later{opacity:.35}#seq .sqrow.removed .sqname{text-decoration:line-through}#seq .sqrow.removed{opacity:.7}#seq .sqfold{fill:#64748b;cursor:pointer}#seq .sqnum,#seq .sqname{pointer-events:none}#seq .sqcol{cursor:pointer}#cy{cursor:grab}#canvas.panning #cy,#canvas.panning #seq,#canvas.space #cy,#canvas.space #seq{cursor:grabbing}#canvas.space #cy *,#canvas.space #seq *{cursor:grabbing!important}
 #gloss{position:absolute;inset:0;overflow:auto;padding:16px 20px 60px;display:none}
 #gloss table{border-collapse:collapse;width:100%;margin-bottom:6px}
 #gloss th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);font-weight:600;padding:4px 8px;border-bottom:1px solid var(--line)}
@@ -353,6 +353,8 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
   <p>When the agent proposes a change to the target, it arrives as a <b>suggestion</b>. Its card lists each change. Untick the ones you do not want, then accept or reject. The card says how the plan would grow or shrink. <i>With suggestion</i> in the mode switch shows the change in the diagram, with new items dashed green. A change the agent makes directly shows in <i>Diff</i>, and Undo reverts it. After the agent changes the code, the model reloads and the plan shrinks.</p>
   <h3>Overlays</h3>
   <p>Pick an overlay in <i>Display</i>. <i>Change frequency</i> colours each component by the number of commits that touched it in the last year. <i>Co-change</i> draws a purple dashed line between components that often change in the same commit. A thick line means there is no dependency between them: hidden coupling. <i>Fan-in</i> and <i>fan-out</i> colour components by how many others use them, or how many they use. The first two need git. Overlays work in the Components view.</p>
+  <h3>Sequence outline</h3>
+  <p>In <i>Sequences</i>, <i>Outline</i> shows the calls as an indented list. A call sits under the call that makes it: the receiver of the outer call is the sender of the inner one. Traced calls use their recorded depth. Async calls and calls whose caller is not clear stay flat. The columns on the right show the sender (dot) and the receiver (arrow) of each call; a dashed arrow is async. Click ▸ or double-click a row to fold the calls under it, or pick <i>Levels</i>. Click a row to edit the call in the side panel.</p>
   <h3>Playing a sequence</h3>
   <p>In <i>Sequences</i>, or in <i>Components</i> with a sequence chosen under <i>Display</i>, a player shows at the top. Step through the calls, or press play. On the map, the caller has a green border and the callee a blue double border; components the sequence has not reached yet are faded. <i>On map</i> and <i>As sequence</i> switch between the two views at the same step.</p>
   <p>Sequences are grouped by the entry point they run. When the project declares guards, each traced request gets a verdict: <b>✓ allowed</b> (it passed the guard its entry point needs), <b>✕ refused</b>, <b>⚠ no guard</b>, <b>↩ turned away</b> before a sink, <b>○ guards off</b>. The chips under the player switch between the variants of one entry point. A dashed chip marks a variant no test shows, such as a refusal.</p>
@@ -411,6 +413,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
         <button data-mode="sugg" id="suggMode" hidden title="The target with the pending suggestion applied">With suggestion</button>
       </div>
       <select id="seqSel" style="display:none;max-width:240px" title="Sequence"></select>
+      <div class="seg" id="seqLook" style="display:none"><button data-look="diagram" title="The sequence as a diagram with lifelines">Diagram</button><button data-look="outline" title="The sequence as an outline: nested calls indented, participants in columns">Outline</button></div>
       <select id="olLevels" style="display:none" title="Fold the outline to a number of levels"><option value="">Levels…</option><option value="1">1 level</option><option value="2">2 levels</option><option value="3">3 levels</option><option value="0">All</option></select>
       <select id="unitSel" style="display:none;max-width:240px" title="Unit"></select><select id="cmpSel" style="display:none;max-width:240px" title="Show a second unit below, to compare"></select><button class="btn" id="draftBtn" style="display:none" title="The agent proposes concepts, owners and definitions from the candidate terms">Draft glossaries…</button>
       <button class="btn" id="seqInfo" style="display:none" title="Edit this sequence: add calls and participants">Sequence page</button>
@@ -2125,15 +2128,20 @@ function outlineLevelFold(tree, level) {
   const hasKids = new Set(tree.map(r => r.parent).filter(Boolean));
   return tree.filter(r => r.depth >= level - 1 && hasKids.has(r.id)).map(r => r.id);
 }
+// The row drawn for each row of a tree (parents before children): its
+// topmost folded ancestor, or itself. F: Set of folded row ids.
+function outlineVisible(tree, F) {
+  const visOf = new Map();
+  for (const r of tree) { const p = r.parent && visOf.get(r.parent); visOf.set(r.id, p && (p !== r.parent || F.has(p)) ? p : r.id); }
+  return visOf;
+}
 // comps: [{id, name, path, ext, st}]; deps: [{from, to, key, st, viol}];
 // folded: row ids. Returns {rows, links, lanes, lane0, width, height}.
 function outlineLayout(comps, deps, folded) {
   const F = new Set(folded || []), tree = outlineTree(comps);
   const hasKids = new Set(tree.map(r => r.parent).filter(Boolean));
   const st = new Map(comps.map(c => [String(c.id), c.st || '']));
-  // The row drawn for a row: its topmost folded ancestor, or itself.
-  const visOf = new Map();
-  for (const r of tree) { const p = r.parent && visOf.get(r.parent); visOf.set(r.id, p && (p !== r.parent || F.has(p)) ? p : r.id); }
+  const visOf = outlineVisible(tree, F);
   const rows = [];
   for (const r of tree) {
     if (visOf.get(r.id) !== r.id) continue;
@@ -2179,6 +2187,91 @@ function outlineLayout(comps, deps, folded) {
   // or where its row's stub runs on to a lane further right.
   for (const L of links) L.dot = (L.src > L.netLo && L.src < L.netHi) || reach.get(L.src) > L.x;
   return {rows, links, lanes: lanes.length, lane0, width: lane0 + Math.max(lanes.length, 1) * OL.LANE + 24, height: OL.MARGIN * 2 + rows.length * OL.ROW};
+}
+
+// The sequence outline: each message is a row, and the calls made while
+// handling it are indented under it. Columns on the right, one per
+// participant, show who calls whom.
+//
+// Nesting rule. A message nests under the innermost open call whose receiver
+// is its sender: the receiver makes it before control returns to the caller.
+// A message with a valid `depth` (traces record it) uses that instead: it
+// nests under the nearest open call with a smaller depth. Without a depth,
+// async calls and self-calls stay leaves: control returns at once, or the
+// order cannot tell which later calls they enclose. A message whose sender
+// has no open call is a top-level row and closes all open calls, so
+// ambiguous cases fall back to flat. Every row's parent is then an ancestor
+// of the row above it, as an outline needs.
+// Limits: returns are invisible, so without depths a second call from the
+// same caller after a callback to it nests under the callback, and a call
+// made by the receiver of an async call closes the calls that were open.
+const SQO = {HEAD: 112, COL: 30, HEADLAB: 24};
+const sqDepth = d => Number.isInteger(d) && d >= 0 && d < 1e6 ? d : null;
+// msgs: [{id, from, to, async, depth}] in drawing order. Returns one row per
+// message: {id, mid, depth, parent}, where id is 'm:<message id>'.
+function seqTree(msgs) {
+  const rows = [], stack = [], byTo = new Map(), seen = new Map();
+  // Linear time: byTo indexes the open calls by receiver.
+  const popTo = n => { while (stack.length > n) { const f = stack.pop(), a = byTo.get(f.to); a.pop(); if (!a.length) byTo.delete(f.to); } };
+  msgs.forEach(m => {
+    const from = String(m.from ?? ''), to = String(m.to ?? ''), d = sqDepth(m.depth);
+    if (d !== null) { while (stack.length && stack[stack.length - 1].d >= d) popTo(stack.length - 1); }
+    else { const a = byTo.get(from); popTo(a ? a[a.length - 1] + 1 : 0); }
+    const top = d !== null || byTo.has(from) ? stack[stack.length - 1] : null;
+    const mid = String(m.id ?? ''), k = (seen.get(mid) || 0) + 1;
+    seen.set(mid, k);
+    const row = {id: 'm:' + mid + (k > 1 ? '#' + k : ''), mid, depth: top ? top.row.depth + 1 : 0, parent: top ? top.row.id : null};
+    rows.push(row);
+    if (d !== null || (!m.async && from !== to)) {
+      if (!byTo.has(to)) byTo.set(to, []);
+      byTo.get(to).push(stack.length);
+      stack.push({to, d: d ?? (top ? top.d + 1 : 0), row});
+    }
+  });
+  return rows;
+}
+// msgs: [{id, from, to, label, async, depth, st}] in drawing order;
+// parts: [{id, name, st}]; folded: row ids. Returns {rows, cols, at, steps,
+// width, height}: at[i] is the visible row of message i, steps[k] the
+// message index of step k (removed messages are no step).
+function seqOutline(msgs, parts, folded) {
+  const F = new Set(folded || []), tree = seqTree(msgs), visOf = outlineVisible(tree, F);
+  const hasKids = new Set(tree.map(r => r.parent).filter(Boolean));
+  // Columns: the participants in order, then other senders and receivers by first use.
+  const cols = [], colOf = new Map();
+  const addCol = (id, name, st) => {
+    id = String(id ?? ''); if (colOf.has(id)) return;
+    const full = String(name ?? id);
+    colOf.set(id, cols.length);
+    cols.push({id, full, name: full.length > SQO.HEADLAB ? full.slice(0, SQO.HEADLAB - 1) + '…' : full, st: st || '', index: cols.length});
+  };
+  for (const p of parts || []) addCol(p.id, p.name, p.st);
+  for (const m of msgs) { addCol(m.from); addCol(m.to); }
+  const rows = [], rowOf = new Map(), at = [], steps = [], PRIO = ['removed', 'added', 'changed', 'moved'];
+  tree.forEach((r, i) => {
+    const m = msgs[i], st = m.st || '', step = st === 'removed' ? -1 : steps.length;
+    if (step >= 0) steps.push(i);
+    const v = rowOf.get(visOf.get(r.id));
+    if (v) {
+      v.inner++; at.push(v.index);
+      if (PRIO.indexOf(st) >= 0 && (!v.innerSt || PRIO.indexOf(st) < PRIO.indexOf(v.innerSt))) v.innerSt = st;
+      return;
+    }
+    const from = colOf.get(String(m.from ?? '')), to = colOf.get(String(m.to ?? '')), kids = hasKids.has(r.id);
+    // Receiver.label, unless the label already starts with the receiver.
+    const lab = String(m.label ?? ''), rc = cols[to];
+    const full = lab.startsWith(rc.id + '.') || lab.startsWith(rc.full + '.') ? lab : rc.full + '.' + lab;
+    const row = {...r, i, index: rows.length, step, num: step >= 0 ? String(step + 1) : '·', label: olCut(full), full,
+      from, to, async: !!m.async, self: from === to, st, hasKids: kids, folded: kids && F.has(r.id), inner: 0, innerSt: ''};
+    row.y = SQO.HEAD + OL.ROW / 2 + row.index * OL.ROW;
+    row.x = OL.MARGIN + Math.min(row.depth, OL.DEPTH) * OL.INDENT;
+    row.textX = row.x + 16 + row.num.length * OL.CH + 6;
+    rows.push(row); rowOf.set(r.id, row); at.push(row.index);
+  });
+  for (const r of rows) r.labelEnd = r.textX + (r.label.length + (r.inner ? String(r.inner).length + 9 : 0)) * OL.CH;
+  const lane0 = Math.max(240, ...rows.map(r => r.labelEnd)) + 24;
+  for (const c of cols) c.x = lane0 + SQO.COL / 2 + c.index * SQO.COL;
+  return {rows, cols, at, steps, lane0, width: lane0 + cols.length * SQO.COL + SQO.HEAD, height: SQO.HEAD + rows.length * OL.ROW + OL.MARGIN};
 }
 // ---------- end outline layout
 
@@ -2708,6 +2801,7 @@ function renderSeq0() {
     $('seq').innerHTML = '<p style="padding:16px;color:#64748b">This model has no sequences. The exporter does not record calls.</p>';
     return;
   }
+  if (seqLook === 'outline') return renderSeqOutline();
   const {parts, msgs} = seqData();
   const colW = 196, x0 = 124, top = 24, hdrH = 44, rowH = msgs.length > 40 ? 30 : 50, y0 = top + hdrH + 40;
   const W = x0 + (parts.length - 1) * colW + 140, H = y0 + msgs.length * rowH + 30;
@@ -2787,9 +2881,70 @@ function renderSeq0() {
   $('seq').innerHTML = s;
   zoomReadout();
 }
+// The sequence as an outline (seqOutline). Shares the viewport, the player
+// and the selection with the diagram. Elements carry row, fold and column
+// indices only, never ids. sqFold holds the folded rows per sequence; a
+// sequence nobody folded starts at three levels when it is long.
+let seqLook = 'diagram', sqLast = null;
+const sqFold = new Map();
+function sqFolded(msgs) { return sqFold.get(curSeq) || new Set(msgs.length > OL.BIG ? outlineLevelFold(seqTree(msgs), 3) : []); }
+function renderSeqOutline() {
+  const {parts, msgs} = seqData();
+  const M = mode === 'asis' ? asIs : toBe, SQ = M.sequences[curSeq] || toBe.sequences[curSeq];
+  const L = sqLast = seqOutline(msgs, parts.map(p => ({id: p.id, name: pname(M, p.id), st: p.st})), sqFolded(msgs));
+  const W = Math.max(L.width, 480), H = L.height;
+  seqLayout = null; seqDims = {W, H};
+  if (seqVP.seq !== curSeq) Object.assign(seqVP, {seq: curSeq, z: 1, x: 10, y: plOn() ? 64 : 0});
+  const plMsg = plOn() && L.steps.length ? L.steps[Math.min(PL.i, L.steps.length - 1)] : -1, plRow = plMsg >= 0 ? L.at[plMsg] : -1;
+  if (plRow >= 0) { const vh = $('seq').clientHeight, y = L.rows[plRow].y, sy = y * seqVP.z + seqVP.y; if (vh && (sy < 80 || sy > vh - 60)) seqVP.y = vh / 3 - y * seqVP.z; }
+  const selI = sel?.kind === 'msg' && sel.seq === curSeq ? msgs.findIndex(m => m.id === sel.id) : -1;
+  const msel = new Set(msgs.map((m, i) => multi.includes(`msg:${curSeq}:${m.id}`) ? L.at[i] : -1));
+  const byId = new Map(L.rows.map(r => [r.id, r]));
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" style="font-family:-apple-system,Inter,sans-serif;display:block"><defs>`;
+  for (const [k, c] of Object.entries(COL)) {
+    const n = k || 'base';
+    s += `<marker id="f-${n}" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="${c}"/></marker>`;
+    s += `<marker id="o-${n}" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10" fill="none" stroke="${c}" stroke-width="1.6"/></marker>`;
+  }
+  s += `</defs><g id="seqRoot" transform="${seqTf()}"><text x="${OL.MARGIN}" y="18" font-size="13" fill="#64748b">sequence ${esc(SQ.title || curSeq)} · outline · ${mode === 'diff' ? 'diff as-is → to-be' : mode === 'asis' ? 'as-is (from traces)' : 'target'}</text>`;
+  // participant columns: a lifeline and a slanted name
+  for (const c of L.cols) {
+    const col = COL[c.st] || '#475569';
+    s += `<g class="sqcol" data-sc="${c.index}"><title>${esc(c.full)}${c.st ? ' · ' + c.st : ''}</title><line x1="${c.x}" y1="${SQO.HEAD - 4}" x2="${c.x}" y2="${H - OL.MARGIN}" stroke="#e2e8f0" stroke-width="1.5"${c.st === 'removed' ? ' stroke-dasharray="4 3"' : ''}/>`
+      + `<text x="${c.x + 3}" y="${SQO.HEAD - 10}" transform="rotate(-45 ${c.x + 3} ${SQO.HEAD - 10})" font-size="11.5" fill="${col}"${c.st ? ' font-weight="600"' : ''}>${esc(c.name)}</text></g>`;
+  }
+  let guides = '';
+  for (const r of L.rows) {
+    const c = COL[r.st] || COL[''], an = `msg:${curSeq}:${r.mid}`;
+    const cls = ['sqrow', r.st, L.at[selI] === r.index ? 'sel' : '', msel.has(r.index) ? 'msel' : '', r.index === plRow ? 'pl' : '', plRow >= 0 && r.index > plRow ? 'later' : ''].filter(Boolean).join(' ');
+    const tip = `${r.num}. ${L.cols[r.from].full} → ${r.full}${r.async ? ' (async)' : ''}${r.st ? ' · ' + r.st : ''}${r.inner ? ` · ${r.inner} calls inside` : ''}${L.at[selI] === r.index && msgs[selI].id !== r.mid ? ' · the selected call is inside' : ''}`;
+    s += `<g class="${cls}" data-sr="${r.index}"><title>${esc(tip)}</title><rect class="sqhit" x="0" y="${r.y - OL.ROW / 2}" width="${W}" height="${OL.ROW}"/>`;
+    if (r.hasKids) s += `<path class="sqfold" data-sf="${r.index}" d="${r.folded ? `M${r.x},${r.y - 5} L${r.x + 8},${r.y} L${r.x},${r.y + 5} z` : `M${r.x - 1},${r.y - 3} L${r.x + 9},${r.y - 3} L${r.x + 4},${r.y + 3} z`}"/>`;
+    s += `<text class="sqnum" x="${r.x + 14}" y="${r.y + 4.5}" font-size="11" fill="#94a3b8">${esc(r.num)}</text>`;
+    s += `<text class="sqname" x="${r.textX}" y="${r.y + 4.5}" font-size="13" fill="${r.st ? c : '#0f172a'}"${r.st && r.st !== 'removed' ? ' font-weight="600"' : ''}>${esc(mark(an) + r.label + (r.folded ? ' …' : ''))}${r.inner ? `<tspan font-size="11" fill="${COL[r.innerSt] || '#64748b'}"> ·${r.inner} inside</tspan>` : ''}</text>`;
+    s += `<line x1="${r.labelEnd + 8}" y1="${r.y}" x2="${L.lane0 - 4}" y2="${r.y}" stroke="#e2e8f0" stroke-width="1.5"${r.st === 'removed' ? ' stroke-dasharray="4 3"' : ''}/>`;
+    const x1 = L.cols[r.from].x, x2 = L.cols[r.to].x, mk = `url(#${r.async ? 'o-' : 'f-'}${r.st || 'base'})`, dash = r.async ? ' stroke-dasharray="6 4"' : r.st === 'removed' ? ' stroke-dasharray="3 3"' : '';
+    if (r.self) s += `<path d="M${x1},${r.y - 6} h12 v10 h-10" fill="none" stroke="${c}" stroke-width="1.6"${dash} marker-end="${mk}"/>`;
+    else s += `<circle cx="${x1}" cy="${r.y}" r="2.5" fill="${c}"/><line x1="${x1}" y1="${r.y}" x2="${x2 - Math.sign(x2 - x1) * 2}" y2="${r.y}" stroke="${c}" stroke-width="${r.st ? 2.2 : 1.6}"${dash} marker-end="${mk}"/>`;
+    s += `</g>`;
+    const p = r.parent && byId.get(r.parent);
+    if (p) { const gx = r.x - OL.INDENT + 4; guides += `<polyline points="${gx},${p.y + 7} ${gx},${r.y} ${r.x - 3},${r.y}" fill="none" stroke="#cbd5e1" stroke-width="1.5"/>`; }
+  }
+  s += `<g style="pointer-events:none">${guides}</g></g></svg>`;
+  $('seq').innerHTML = s;
+  zoomReadout();
+}
+function sqToggle(i) {
+  const r = sqLast?.rows[i]; if (!r?.hasKids) return;
+  const f = new Set(sqFolded(seqData().msgs));
+  if (f.has(r.id)) f.delete(r.id); else f.add(r.id);
+  sqFold.set(curSeq, f); renderSeq();
+}
+function sqLevel(n) { sqFold.set(curSeq, new Set(n ? outlineLevelFold(seqTree(seqData().msgs), n) : [])); renderSeq(); }
 let seqLayout = null, sdrag = null, suppressClick = false, seqDims = {W: 0, H: 0};
 const seqVP = {seq: null, z: 1, x: 0, y: 0}, seqTf = () => `matrix(${seqVP.z},0,0,${seqVP.z},${seqVP.x},${seqVP.y})`;
 $('seq').addEventListener('mousedown', ev => {
+  if (seqLook === 'outline') { if (ev.button === 0 && !ev.target.closest('[data-sr],[data-sc]')) navDrag(ev); return; }
   if (ev.button !== 0 || !seqLayout) return;
   const msgEl = ev.target.closest('[data-mid]'), life = ev.target.closest('[data-life],[data-part]');
   if (msgEl) {
@@ -2862,6 +3017,14 @@ function seqUp(ev) {
 }
 $('seq').addEventListener('click', e => {
   if (suppressClick) return;
+  if (seqLook === 'outline' && sqLast) {
+    const f = e.target.closest('[data-sf]'); if (f) return sqToggle(+f.dataset.sf);
+    const r = e.target.closest('[data-sr]'), row = r && sqLast.rows[+r.dataset.sr];
+    if (row) return select({kind: 'msg', seq: curSeq, id: row.mid});
+    const c = e.target.closest('[data-sc]'), col = c && sqLast.cols[+c.dataset.sc];
+    if (col && (toBe.types[col.id] || toBe.components[col.id])) return select({kind: toBe.components[col.id] && !toBe.types[col.id] ? 'comp' : 'type', id: col.id});
+    return select(null);
+  }
   const g = e.target.closest('[data-mid]');
   if (g) return select({kind: 'msg', seq: curSeq, id: g.dataset.mid});
   const p = e.target.closest('[data-part]');
@@ -2944,7 +3107,11 @@ window.addEventListener('blur', () => { spaceDown = false; $('canvas').classList
 $('canvas').addEventListener('mousedown', e => { if (spaceDown && e.button === 0 && overDiagram(e)) { e.stopPropagation(); navDrag(e); } }, true);
 // Double-click on the background fits; on an item it keeps its own meaning.
 cy.on('dbltap', e => { if (e.target === cy) navFit(); });
-$('seq').addEventListener('dblclick', e => { if (!e.target.closest('[data-mid],[data-part],[data-life]')) navFit(); });
+$('seq').addEventListener('dblclick', e => {
+  const r = e.target.closest('[data-sr]');
+  if (r && !e.target.closest('[data-sf]')) return sqToggle(+r.dataset.sr);
+  if (!e.target.closest('[data-mid],[data-part],[data-life],[data-sf],[data-sc]')) navFit();
+});
 cy.on('mouseover', 'node, edge', () => $('cy').style.cursor = 'pointer');
 cy.on('mouseout', 'node, edge', () => $('cy').style.cursor = '');
 
@@ -3900,7 +4067,7 @@ $('outline').addEventListener('dblclick', ev => {
   if (!r) return ev.target.closest('[data-l],[data-f]') ? null : navFit();
   const row = olLast?.rows[+r.dataset.r]; if (row?.comp !== null) olToggle(row.index);
 });
-$('olLevels').addEventListener('change', e => { olLevel(+e.target.value); e.target.value = ''; e.target.blur(); });
+$('olLevels').addEventListener('change', e => { (view === 'seq' ? sqLevel : olLevel)(+e.target.value); e.target.value = ''; e.target.blur(); });
 const rulesUsing = (p, id) => (p.rules || []).filter(r => ['from', 'to', 'allow', 'role', 'needs'].some(k => [].concat(r[k] ?? []).includes(id)));
 Object.assign(actions, {
   'arch.lock': () => archCall('POST', '/api/architecture/lock', undefined, 'lock in the profile'),
@@ -4628,6 +4795,7 @@ function legend() {
     : view === 'overview' ? '<span>box = layer, or top folder</span><span>edge label = importing files or type references</span><span style="color:#dc2626">red = not allowed by policy</span><span>double-click a box to see its components</span>'
     : view === 'code' ? ''
     : view === 'glossary' ? '<span>box = owner component</span><span>tag = concept (grey: vendor)</span><span>→ n× = term occurrences</span><span>··› declared uses / avoid</span><span style="color:#dc2626">⚑ red = leak</span>'
+    : seqLook === 'outline' ? '<span>row = call, indented under the call that makes it</span><span>column = participant</span><span>●━▶ sync call</span><span>●╍▷ async</span><span>▸ folded: n calls inside</span><span>💬 review note</span>'
     : '<span>━▶ sync call</span><span>╍▷ async</span><span>▯ active</span><span>💬 review note</span>';
   $('legend').innerHTML = d + v;
 }
@@ -5622,6 +5790,7 @@ function viewLink() {
   const p = new URLSearchParams({view, mode: mode === 'sugg' ? 'diff' : mode});
   if (focus.size) p.set('focus', [...focus].join(','));
   if (sel) p.set('sel', anchorOf(sel));
+  if (view === 'seq' && seqLook === 'outline') p.set('look', 'outline');
   return location.origin + location.pathname + location.search + '#' + p;
 }
 function applyHash() {
@@ -5629,6 +5798,7 @@ function applyHash() {
   if (!p.has('view')) return;
   if (['components', 'types', 'seq', 'glossary', 'roles', 'overview', 'code', 'outline'].includes(p.get('view'))) view = p.get('view');
   if (['asis', 'tobe', 'diff'].includes(p.get('mode'))) mode = p.get('mode');
+  seqLook = p.get('look') === 'outline' ? 'outline' : 'diagram';
   if (p.get('focus')) setFocusIds(p.get('focus').split(','));
   if (p.get('sel')) sel = selOf(p.get('sel'));
   if (view === 'code') { if (sel?.kind === 'file') { const a = parseFileAnchor(sel.id); codeAt = {file: a.file, line: a.line}; } else view = 'components'; }
@@ -5806,7 +5976,9 @@ function render(forceLayout) {
   $('seq').style.display = view === 'seq' ? '' : 'none';
   $('roles').style.display = view === 'roles' ? '' : 'none';
   $('outline').style.display = view === 'outline' ? '' : 'none';
-  $('olLevels').style.display = view === 'outline' ? '' : 'none';
+  $('olLevels').style.display = view === 'outline' || (view === 'seq' && seqLook === 'outline') ? '' : 'none';
+  $('seqLook').style.display = view === 'seq' ? '' : 'none';
+  document.querySelectorAll('#seqLook button').forEach(b => b.classList.toggle('on', b.dataset.look === seqLook));
   $('code').style.display = view === 'code' ? '' : 'none';
   $('overview').style.display = view === 'overview' ? '' : 'none';
   $('gloss').style.display = glossTable ? 'block' : 'none';
@@ -5823,6 +5995,7 @@ function render(forceLayout) {
 $('views').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) { view = b.dataset.view; sel = view === 'overview' && ovSel ? {kind: 'ovg', id: ovSel} : null; render(); } });
 $('viewSel').addEventListener('change', e => { view = e.target.value; sel = null; render(); });
 $('modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; if (mode === 'sugg') SUG.active ||= pending()[0]?.id; render(); } });
+$('seqLook').addEventListener('click', e => { const b = e.target.closest('[data-look]'); if (b && b.dataset.look !== seqLook) { seqLook = b.dataset.look; seqVP.seq = null; render(); } });
 $('seqSel').addEventListener('change', e => { curSeq = e.target.value; if (seqFilter) seqFilter = curSeq; sel = null; e.target.blur(); render(); });
 $('undoBtn').addEventListener('click', () => undoRedo(true));
 $('redoBtn').addEventListener('click', () => undoRedo(false));
