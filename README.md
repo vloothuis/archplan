@@ -141,6 +141,7 @@ archplan up        # starts the editor in the background and prints its URL
 | Ask for refactor proposals, or switch on auto mode; then plan, discuss or reject each one | Reads ranked opportunities with `get_refactor_brief`; proposes small refactors with `propose_refactor`, which archplan verifies |
 | Write a threat model: review the data flow diagram and confirm or reject proposed trust boundaries in the Data flow tab | Reads the diagram with `get_dfd`; proposes boundaries and trusted hops, with their assumptions and controls, with `propose_boundaries` |
 | Look at hotspots and components that change together | Finds hidden coupling in the git history with `get_hotspots` and opens a thread on it |
+| Play a traced sequence step by step on the component map, switch between the allowed and refused runs of one entry point, and see each component's declared entry points, guards, sinks and validators as stickers | Declares guards, sinks and entry points with `archplan:` comments so the verdicts and stickers have data |
 | Lock in a settled thread as a planned refactor, then go on with the open discussions | Leaves planned refactors alone; they do not wait on it |
 | Order the planned refactors and send them all as one handover: all in one go, or ask for a split first | Reads them with `get_handover`; for a split, proposes batches with `propose_batches` |
 | Approve or edit the proposed batches | Works refactor by refactor: `set_refactor_state`, code, `refresh_model`, a reply in the thread |
