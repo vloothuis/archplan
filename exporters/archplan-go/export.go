@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -163,7 +164,11 @@ func addSequences(m *Model, steps []string) error {
 		}
 		return ""
 	}
-	for _, f := range steps {
+	files, err := expandSteps(steps)
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
 		data, err := os.ReadFile(f)
 		if err != nil {
 			return fmt.Errorf("read steps: %w", err)
@@ -182,6 +187,88 @@ func addSequences(m *Model, steps []string) error {
 		}
 	}
 	return nil
+}
+
+// Limits on what -steps reads; trace files can come from a pull request.
+const (
+	maxStepFiles     = 5000
+	maxStepFileBytes = 8 << 20
+)
+
+// expandSteps resolves -steps values. A value with *, ? or [ is a glob: it
+// may match nothing, which adds no sequences, so an export without traces
+// still works. A plain path must exist. Only regular files count.
+func expandSteps(steps []string) ([]string, error) {
+	var out []string
+	cwd, err := os.Getwd()
+	if err == nil {
+		cwd, err = filepath.EvalSymlinks(cwd)
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range steps {
+		names := []string{s}
+		if strings.ContainsAny(s, "*?[") {
+			m, err := filepath.Glob(s)
+			if err != nil {
+				return nil, fmt.Errorf("-steps %q: %w", s, err)
+			}
+			sort.Strings(m)
+			// A relative glob stays in the working directory; an absolute
+			// one in the directory before its first wildcard.
+			base := cwd
+			if filepath.IsAbs(s) {
+				fixed := s[:strings.IndexAny(s, "*?[")]
+				if base, err = filepath.EvalSymlinks(filepath.Dir(fixed + "x")); err != nil {
+					continue // the directory does not exist: no matches
+				}
+			}
+			names = m[:0]
+			for _, n := range m {
+				// A glob is a config value; the files it matches can come
+				// from a pull request. Keep matches inside base, also
+				// through symbolic links.
+				if within(base, n) {
+					names = append(names, n)
+				}
+			}
+		}
+		for _, n := range names {
+			info, err := os.Lstat(n)
+			if err != nil {
+				return nil, fmt.Errorf("read steps: %w", err)
+			}
+			if !info.Mode().IsRegular() {
+				if n == s && !strings.ContainsAny(s, "*?[") {
+					return nil, fmt.Errorf("read steps: %s is not a regular file", n)
+				}
+				continue
+			}
+			if info.Size() > maxStepFileBytes {
+				return nil, fmt.Errorf("read steps: %s is over %d bytes", n, maxStepFileBytes)
+			}
+			if len(out) == maxStepFiles {
+				return nil, fmt.Errorf("-steps: more than %d files", maxStepFiles)
+			}
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+// within reports whether path, with symbolic links resolved, is inside base.
+func within(base, path string) bool {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(base, real)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
 // goModule reads the module path from root/go.mod.

@@ -10,7 +10,7 @@
       "go.mod": []
     }
   },
-  "command": "go run github.com/vloothuis/archplan/exporters/archplan-go@{go_version} -o {out}",
+  "command": "go run github.com/vloothuis/archplan/exporters/archplan-go@{go_version} -steps '.archplan/sequences-go/*.json' -o {out}",
   "check": {
     "programs": [
       "go"

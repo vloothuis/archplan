@@ -105,14 +105,24 @@ func (b *seqBuilder) participant(p string) string {
 	if id == "" {
 		id = p
 	}
-	if !b.seen[id] {
+	if !b.seen[id] && len(b.seq.Participants) < maxSeqParticipants {
 		b.seen[id] = true
 		b.seq.Participants = append(b.seq.Participants, id)
 	}
 	return id
 }
 
+// Limits per sequence when reading steps; files can come from a pull request.
+const (
+	maxSeqMessages     = 2000
+	maxSeqDepth        = 64
+	maxSeqParticipants = 200
+)
+
 func (b *seqBuilder) walk(s Step, depth int, frag string) {
+	if len(b.seq.Messages) >= maxSeqMessages || depth > maxSeqDepth || b.nloop > maxSeqMessages {
+		return
+	}
 	if s.IsLoop() {
 		b.nloop++
 		id := "L" + strconv.Itoa(b.nloop)
@@ -127,6 +137,9 @@ func (b *seqBuilder) walk(s Step, depth int, frag string) {
 		return
 	}
 	from, to := b.participant(s.From), b.participant(s.To)
+	if !b.seen[from] || !b.seen[to] {
+		return // over maxSeqParticipants
+	}
 	key := from + ">" + to + ":" + s.Fn
 	b.count[key]++
 	b.seq.Messages = append(b.seq.Messages, Message{

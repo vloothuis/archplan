@@ -189,8 +189,7 @@ def untraced(languages: list) -> str:
     if "python" in languages:
         return "The model has no sequences: trace the tests first with `archplan trace-python`, then export."
     if "go" in languages:
-        return ("The model has no sequences: record the tests with seqtrace and pass its steps.json "
-                "to archplan-go with `-steps`.")
+        return "The model has no sequences: trace the tests first with `archplan trace-go`, then export."
     return ("The model has no sequences. The sequences section of the exporter format "
             "(format/exporter-plugins.md) says how an exporter adds them.")
 

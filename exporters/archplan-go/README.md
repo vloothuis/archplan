@@ -30,7 +30,7 @@ go build -o archplan-go github.com/vloothuis/archplan/exporters/archplan-go
 | `signatures` | Every function and method except `init`, with its parameters, results and whether it is exported |
 | `literals` | String values the code compares (`==`, `!=`), switches on (`case`) or assigns to a field or key |
 | `routes` | Routes registered on a `net/http` `ServeMux` with `Handle` or `HandleFunc`, and the function that serves each one |
-| `sequences` | seqtrace `steps.json` files passed with `-steps` |
+| `sequences` | `steps.json` files passed with `-steps`, as `archplan-go trace` writes them |
 | `vocabulary` | `GLOSSARY.md` per component, one concept per vendor, where code names another component's concept, and suggested terms |
 
 With a go-arch-lint config, a package that no component matches still gets a
@@ -84,7 +84,7 @@ are not read.
 | `-archlint` | `.go-arch-lint.yml` if it exists | go-arch-lint v3 config, relative to `-C`; `none` ignores it |
 | `-exclude` | | Module-relative directories to skip; comma-separated and repeatable. Added to go-arch-lint's `exclude`. |
 | `-depth` | `0` | Group packages without a go-arch-lint component by this many leading path segments; `0` is one component per package |
-| `-steps` | | seqtrace `steps.json` to add as sequences; repeatable |
+| `-steps` | | `steps.json` files to add as sequences; repeatable. A value with `*`, `?` or `[` is a glob and may match nothing |
 | `-no-vocab` | false | Skip the `vocabulary` section |
 | `-tags` | | Build tags for `go list` |
 | `-unexported` | false | Also export unexported types and methods |
@@ -133,9 +133,39 @@ segment of its import path. The exporter scans identifiers, string literals
 and comments, and counts where a component names a concept it does not own. It
 also suggests up to ten terms per component by tf-idf over declared names.
 
+## Tracing tests
+
+`archplan-go trace -o DIR [-C DIR] [-tags TAGS] [PACKAGES] [-- GO TEST FLAGS]`
+runs the module's tests with call tracing and writes one `steps.json` file
+per test to `DIR`, replacing the directory when the run ends.
+`archplan trace-go` runs it with `DIR` set to `.archplan/sequences-go`.
+
+It changes no files. It writes instrumented copies of the module's sources
+to a temporary directory and passes them to `go test -overlay`:
+
+- Every exported function and method, and every function literal that calls
+  another package, records its start and end.
+- `TestX` and `FuzzX` functions, function literals passed to `t.Run` or
+  `f.Fuzz`, and `ExampleX` functions each start a scenario. Helpers that
+  take a `*testing.T` do not.
+- A goroutine belongs to the test that started it, also when a library
+  such as `net/http` started it. Its first call has `via: "go"`, or
+  `via: "http"` when an HTTP server ran it.
+
+A call becomes a step when it goes from one package to another. Steps hold
+parameter names, never values. Test and subtest names do go into the files
+and their titles, so do not name a subtest after secret test data. Runs of identical calls fold into loops. A
+scenario keeps at most 400 calls, and a test is no longer traced after
+100,000 calls; the title then ends in "(truncated)". A test that writes no
+call between two packages of the module writes no file.
+
+Tracing slows every call down, so tests with tight time limits may fail.
+Their files are still written, with "(failed)" in the title. Skip such tests
+with `-- -skip`. Nested modules are not traced; run the command in each.
+
 ## Sequences
 
-`-steps` reads the `steps.json` that seqtrace writes: a JSON array of
+`-steps` reads `steps.json` files: a JSON array of
 scenarios, each with a `name`, a `handler` and a `diagram` of participants and
 nested calls. A participant is a package path; it maps to the component that
 holds the package. Argument values are dropped, because traces can hold
