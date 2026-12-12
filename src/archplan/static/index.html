@@ -300,6 +300,16 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
 .folds{margin-top:22px;border-top:1px solid var(--line)}.folds .dsec{margin:0;border-bottom:1px solid var(--line);padding:8px 0}
 .folds summary h4{color:var(--mute);font-weight:500}
 .editm{font-size:13px}
+/* model text pane */
+#mtext{width:clamp(300px,32vw,560px);flex:none;position:relative;z-index:7;display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:var(--panel)}
+.mt-h{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line);flex:none;min-width:0}.mt-h b{white-space:nowrap}#mtInfo{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 0;min-width:0}.mt-h .btn{padding:4px 8px}
+#mtEditBox{padding:8px;border-bottom:1px solid var(--line);flex:none}#mtEditTa{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:45vh}#mtEditBox .row{display:flex;gap:6px;align-items:center;margin-top:6px}#mtErr{color:var(--rem);font-size:12.5px}
+#mtBody{flex:1;overflow:auto;position:relative;min-height:0;font:12.5px/18px ui-monospace,SFMono-Regular,Menlo,monospace}
+#mtLines{position:absolute;left:0;top:0;min-width:100%}#mtMsg{position:absolute;left:12px;top:10px;right:12px;font-family:system-ui,sans-serif}
+.ml{height:18px;white-space:pre;cursor:pointer;padding-right:12px;min-width:max-content}.ml:hover{background:var(--soft)}
+.ml .ln{display:inline-block;width:52px;text-align:right;padding-right:10px;color:var(--mute);user-select:none}
+.ml.hv{background:var(--soft)}.ml.hl{background:var(--sel);box-shadow:inset 3px 0 0 var(--acc)}.ml .cut{color:var(--mute)}
+#mtBtn.on{background:var(--sel);border-color:var(--sel-line);color:var(--sel-ink)}
 /* responsive */
 #stage{container-type:inline-size}
 #toolbar select{flex:0 1 auto;min-width:70px}#toolbar #viewSel{flex:none}
@@ -311,6 +321,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
   aside#doc{width:auto!important;height:46%;border-top:1px solid var(--line)}
   #split{display:none}
   #stage{flex:1;min-height:0}
+  #mtext{width:auto;height:40%;border-left:0;border-top:1px solid var(--line)}
   .proj{display:none}
   #panel{padding:12px 14px 40px}
 }
@@ -365,6 +376,8 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
   <p>When the project has an architecture profile, the left column has an <i>Architecture</i> tab. The profile says what a unit is (for example a system or a Django app), which roles its files have (recognised by file name patterns), the rules between roles and the layers. archplan proposes a profile from the code. Edit it, then lock it in. After that, every export is checked against it. Click a rule to see where it breaks.</p>
   <p>The <i>Outline</i> view lists the components as rows, indented by path. Each dependency runs in a vertical lane to an arrow on its target's line. Dependencies to the same component share a lane; a dot shows where one joins. Click the triangle in front of a row, or pick <i>Levels</i>, to fold rows: their dependencies then go to the folded row. Click a row or a lane to select it; its page offers the same edits as in the Components view.</p>
   <p>The <i>Roles</i> view shows one unit with its files in lanes per role. A dashed box is a role the unit lacks. A red dashed line is a rule break. <i>Compare with</i> shows a second unit below it. Double-click a unit in the Components view to open it here. The <i>Conformance</i> overlay colours each unit by how well it follows the profile.</p>
+  <h3>Model text</h3>
+  <p><i>Text</i> in the toolbar, or <kbd>M</kbd>, shows the model file beside the diagram, exactly as it is saved: the as-is model in <i>As-is</i>, the target in <i>To-be</i> and <i>Diff</i>. Select an item in any view and its text is highlighted. Click a line to select the item it belongs to. <i>Copy</i> copies the file; <i>Copy item</i> the highlighted item. In <i>To-be</i> and <i>Diff</i>, <i>Edit item</i> edits the JSON of one item of the target. <i>Apply</i> saves that item only. Undo reverts it, except for parts of an item the diagram does not show. If the item changed meanwhile, nothing is saved and the text shows the new version.</p>
   <h3>Findings</h3>
   <p>The <i>Findings</i> tab lists what the checks found in the code: rule breaks, cycles, upward dependencies, leaking terms, field clusters, likely synonyms and files that change together. The pill counts new findings. Click a finding to see it in the diagram. <i>Discuss</i> starts a discussion with the evidence attached. <i>Dismiss</i> asks for a reason. <i>Accept as is</i> adds it to the baseline. <span class="mono">archplan check</span> reports only findings outside the baseline. The <i>Ratchet</i> line shows project numbers that may only get better, such as the propagation cost; <span class="mono">archplan check</span> fails when one gets worse.</p>
   <h3 id="keys">Keyboard shortcuts</h3>
@@ -373,6 +386,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
     <tr><td><kbd>1</kbd> to <kbd>5</kbd></td><td>Components, Types, Sequences, Glossary, Outline</td></tr>
     <tr><td><kbd>F</kbd></td><td>Focus on the selected component</td></tr>
     <tr><td><kbd>L</kbd></td><td>Hide or show leaves</td></tr>
+    <tr><td><kbd>M</kbd></td><td>Show or hide the model as text</td></tr>
     <tr><td>Scroll, or drag the background</td><td>Move the diagram. <kbd>Shift</kbd>+scroll moves it sideways; <kbd>Space</kbd>+drag works over boxes too.</td></tr>
     <tr><td>Pinch, or <kbd>⌘</kbd>+scroll</td><td>Zoom around the pointer</td></tr>
     <tr><td><kbd>0</kbd>, <kbd>+</kbd>, <kbd>−</kbd></td><td>Fit, zoom in, zoom out. Double-clicking the background also fits.</td></tr>
@@ -419,6 +433,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
       <select id="unitSel" style="display:none;max-width:240px" title="Unit"></select><select id="cmpSel" style="display:none;max-width:240px" title="Show a second unit below, to compare"></select><button class="btn" id="draftBtn" style="display:none" title="The agent proposes concepts, owners and definitions from the candidate terms">Draft glossaries…</button>
       <button class="btn" id="seqInfo" style="display:none" title="Edit this sequence: add calls and participants">Sequence page</button>
       <div class="focus" id="focusBox"><input id="focusIn" list="focusList" placeholder="⌖ Focus…"><datalist id="focusList"></datalist><span id="chips"></span></div>
+      <button class="btn" id="mtBtn" title="Show the model file as text, linked to the diagram (M)">{ }<span class="wide"> Text</span></button>
       <div class="menu-wrap"><button class="btn" id="viewBtn" title="What the diagram shows, and overlays">Display ▾</button>
         <div class="menu" id="viewMenu" hidden>
           <div class="mh">Show</div>
@@ -460,6 +475,13 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
       <div id="hint">Scroll or drag the background to move. Pinch or ⌘+scroll to zoom. Drag the blue dot on a box to another box to connect them. Select a line and press Delete to disconnect. In Sequences, drag from one lifeline to another to add a call, and drag a call up or down to reorder. The plan updates live.</div>
     </div>
   </section>
+  <aside id="mtext" hidden>
+    <div class="mt-h"><b id="mtName">Model text</b><span class="mute" id="mtInfo"></span>
+      <button class="btn" id="mtCopy" title="Copy the whole file">Copy</button><button class="btn" id="mtCopyItem" title="Copy the selected item">Copy item</button><button class="btn" id="mtEdit" title="Edit the selected item of the target">Edit item</button><button class="btn ico" id="mtClose" title="Close (M)">✕</button></div>
+    <div id="mtEditBox" hidden><div class="mute" id="mtEditWhat"></div><textarea id="mtEditTa" spellcheck="false" rows="12"></textarea>
+      <div class="row"><button class="btn primary" id="mtApply">Apply</button><button class="btn" id="mtCancel">Cancel</button><span id="mtErr"></span></div></div>
+    <div id="mtBody"><div id="mtPad"></div><div id="mtLines"></div><div id="mtMsg" class="mute"></div></div>
+  </aside>
 </main>
 <div id="toast"></div>
 <div id="updBar" hidden><span>archplan was updated.</span><button id="updReload">Reload</button></div>
@@ -817,7 +839,7 @@ async function reloadTarget(by, drop = new Set()) {
   if (!sameJSON(next, toBe)) {
     checkpoint(); toBe = next; verifyStage = 0;
     render();
-    toast(drop.size ? `Not saved: ${itemNames([...drop])} changed elsewhere meanwhile. This page now shows that version; Undo puts your edit back.`
+    if (by !== 'pane') toast(drop.size ? `Not saved: ${itemNames([...drop])} changed elsewhere meanwhile. This page now shows that version; Undo puts your edit back.`
       : by === 'agent' || by === 'agent-suggestion' ? 'The agent changed the target model. See Diff; Undo reverts it.' : 'The target model changed elsewhere. See Diff; Undo reverts it.');
   }
   if (reloadAfter) return reloadTarget(by);
@@ -925,6 +947,129 @@ function applyEntry(m, entry, undo) {
   return [];
 }
 // ---------- end target ops
+// ---------- model text
+// The model file as text and where each item sits in it. The pane shows the
+// file the server holds byte for byte, so it needs no copy of the canonical
+// rules; these functions only find the items. A span is {key, a, va, b}: the
+// item from its key (a) or its value (va) to the end of its value (b). Keys
+// are those of core/targetops.py, plus msg:<seq>:<id> for one sequence
+// message, which carries op (its sequence's key) and msg ([seq, id]).
+const MT_MAPS = {components: 'comp:', types: 'type:', sequences: 'seq:'};
+const MT_VOC = {concepts: 'concept:', components: 'gloss:'};
+function mtScan(text) {
+  const n = text.length, out = [];
+  let i = 0;
+  const fail = () => { throw new Error('not JSON at character ' + i); };
+  const ws = () => { for (let c; i < n && ((c = text.charCodeAt(i)) === 32 || c === 10 || c === 13 || c === 9);) i++; };
+  const str = () => {
+    if (text.charCodeAt(i) !== 34) fail();
+    for (i++; i < n; i++) { const c = text.charCodeAt(i); if (c === 92) i++; else if (c === 34) { i++; return; } }
+    fail();
+  };
+  const skip = () => {
+    ws();
+    const c = text.charCodeAt(i);
+    if (c === 34) return str();
+    if (c === 123 || c === 91) {
+      for (let d = 0; i < n;) {
+        const ch = text.charCodeAt(i);
+        if (ch === 34) { str(); continue; }
+        if (ch === 123 || ch === 91) d++;
+        else if (ch === 125 || ch === 93) { d--; if (!d) { i++; return; } }
+        i++;
+      }
+      fail();
+    }
+    const a = i;
+    while (i < n && !',}] \n\r\t'.includes(text[i])) i++;
+    if (i === a) fail();
+  };
+  // Call fn(key, keyStart) for each member of the object at i, with i at the
+  // value; fn consumes the value. Anything else is skipped.
+  const members = fn => {
+    ws();
+    if (text[i] !== '{') return skip();
+    i++; ws();
+    if (text[i] === '}') { i++; return; }
+    for (;;) {
+      ws(); const ka = i; str();
+      const key = JSON.parse(text.slice(ka, i));
+      ws(); if (text[i] !== ':') fail(); i++; ws();
+      fn(key, ka); ws();
+      if (text[i] === ',') { i++; continue; }
+      if (text[i] === '}') { i++; return; }
+      fail();
+    }
+  };
+  const elements = fn => {
+    ws();
+    if (text[i] !== '[') return skip();
+    i++; ws();
+    if (text[i] === ']') { i++; return; }
+    for (;;) {
+      ws(); fn(); ws();
+      if (text[i] === ',') { i++; continue; }
+      if (text[i] === ']') { i++; return; }
+      fail();
+    }
+  };
+  const item = (key, a, extra) => { const va = i; skip(); out.push({key, a, va, b: i, ...extra}); };
+  const parsedItem = (fn) => { const va = i; skip(); let v; try { v = JSON.parse(text.slice(va, i)); } catch { v = null; } fn(v, va); };
+  members((k, ka) => {
+    if (k === 'sequences') return members((id, a) => {
+      const va = i;
+      members((f) => f !== 'messages' ? skip() : elements(() => parsedItem((m, mva) => {
+        if (m && (typeof m.id === 'string' || typeof m.id === 'number')) out.push({key: `msg:${id}:${m.id}`, a: mva, va: mva, b: i, op: 'seq:' + id, msg: [id, m.id]});
+      })));
+      out.push({key: 'seq:' + id, a, va, b: i});
+    });
+    if (MT_MAPS[k]) return members((id, a) => item(MT_MAPS[k] + id, a));
+    if (k === 'dependencies') return elements(() => parsedItem((d, va) => {
+      if (d && typeof d.from === 'string' && typeof d.to === 'string') out.push({key: `cedge:${d.from}->${d.to}`, a: va, va, b: i});
+    }));
+    if (k === 'vocabulary') return members((v, va) => MT_VOC[v] ? members((id, a) => item(MT_VOC[v] + id, a)) : item('vocabulary:' + v, va));
+    if (k === 'policy' || k === 'layers') return item(k, ka);
+    skip();
+  });
+  return out.sort((x, y) => x.a - y.a || y.b - x.b);
+}
+// The offset where each line starts.
+function mtLineStarts(text) {
+  const s = [0];
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) s.push(i + 1);
+  return s;
+}
+function mtLineOf(starts, off) {
+  let lo = 0, hi = starts.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= off) lo = mid; else hi = mid - 1; }
+  return lo;
+}
+// The innermost span holding offset off, or null.
+function mtAt(spans, off) {
+  let best = null;
+  for (const s of spans) { if (s.a > off) break; if (off < s.b && (!best || s.b - s.a < best.b - best.a)) best = s; }
+  return best;
+}
+// The span key of a selection in the editor.
+function mtSelKey(s, view, curSeq) {
+  if (!s) return view === 'seq' && curSeq ? 'seq:' + curSeq : null;
+  if (s.kind === 'msg') return `msg:${s.seq}:${s.id}`;
+  if (s.kind === 'tedge') { const r = String(s.id).slice(String(s.id).indexOf(':') + 1), j = r.indexOf('->'); return j > 0 ? 'type:' + r.slice(0, j) : null; }
+  return ['type', 'comp', 'cedge', 'concept'].includes(s.kind) ? s.kind + ':' + s.id : null;
+}
+// The value of a span as text, with the indentation of its first line taken
+// off the others, so it reads (and parses) as it stands in the file.
+function mtItemText(text, span) {
+  const ls = text.lastIndexOf('\n', span.a - 1) + 1, pad = ' '.repeat(span.a - ls);
+  return text.slice(span.va, span.b).split('\n').map((l, j) => j && l.startsWith(pad) ? l.slice(pad.length) : l).join('\n');
+}
+// The HTML of line i: escaped, cut at max characters.
+function mtLineHTML(text, starts, i, cls, max) {
+  let line = text.slice(starts[i], i + 1 < starts.length ? starts[i + 1] - 1 : text.length).replace(/\r$/, ''), cut = '';
+  if (line.length > max) { cut = `<span class="cut"> … ${line.length - max} more characters</span>`; line = line.slice(0, max); }
+  return `<div class="ml${cls}" data-l="${i}"><span class="ln">${i + 1}</span>${esc(line)}${cut}</div>`;
+}
+// ---------- end model text
 const unsent = (server, page) => itemDiff(server, page, 'deps');
 const itemNames = keys => keys.slice(0, 3).map(k => { try { return anchorLabel(k); } catch { return k; } }).join(', ') + (keys.length > 3 ? ` and ${keys.length - 3} more` : '');
 // Remember the model before an edit; render() turns it into one undo entry.
@@ -980,6 +1125,7 @@ async function sendTarget() {
   } catch { /* offline: the next edit sends these items again */ }
   sending = false;
   if (drop || reloadAfter) { reloadAfter = false; return reloadTarget(undefined, drop || new Set()); }
+  mtSync();
   publish();
 }
 let restored = false;
@@ -2621,6 +2767,7 @@ document.addEventListener('keydown', ev => {
   const V = {1: 'components', 2: 'types', 3: 'seq', 4: 'glossary', 5: 'outline'}[ev.key];
   if (V) { view = V; if (sel?.kind === 'msg' !== (V === 'seq')) sel = null; return render(); }
   if (ev.key === 'l' || ev.key === 'L') return setLeaves(!hideLeaves);
+  if (ev.key === 'm' || ev.key === 'M') return mtToggle();
   if (ev.key === '0') return navFit();
   if (ev.key === '+' || ev.key === '=') return navZoom(ZSTEP);
   if (ev.key === '-' || ev.key === '_') return navZoom(1 / ZSTEP);
@@ -4889,6 +5036,7 @@ function renderSide() {
   if (cur === was) $('panel').scrollTop = top; else $('panel').scrollTop = 0;
   for (const [id, v, foc, pos] of keep) { const x = $(id); if (!x || (v === false ? !foc : x.value && x.value !== v)) continue; if (v !== false) x.value = v; if (foc) { x.focus(); try { x.setSelectionRange(pos, pos); } catch {} } }
   renderHeader();
+  mtSync();
 }
 
 function legend() {
@@ -6110,6 +6258,168 @@ $('viewReset').addEventListener('click', () => {
   positions = {components: {}, types: {}, glossary: {}}; viewports = {};
   render(true);
 });
+
+// ---------- model text pane
+// The file the view shows, beside the diagram. Selecting an item anywhere
+// highlights its text; clicking a line selects the item it belongs to. In
+// To-be and Diff, one item at a time can be edited: the edit goes to the
+// server as one put op with expect, like any other edit, and Undo reverts it.
+const MTX = {LH: 18, MAXLINE: 2000, MAX: 32 * 1024 * 1024, PAD: 30};
+const mt = {on: localStorage.getItem('archplan.mtext') === '1', which: null, ver: null, text: '', spans: [], byKey: new Map(), starts: [0],
+  err: '', tok: 0, loading: null, hl: null, hv: null, edit: null, lastKey: undefined};
+// Which file the view shows: as-is is the model; to-be and diff show the
+// target, or the model while there is no target yet.
+const mtWhich = () => !collab ? 'page' : mode === 'asis' || !srv || srv.isModel ? 'model' : 'target';
+const mtVer = w => w === 'model' ? known.modelEtag : w === 'target' ? 'r' + known.targetRev : D;
+function mtToggle(on = !mt.on) {
+  mt.on = on; localStorage.setItem('archplan.mtext', on ? '1' : '0');
+  $('mtext').hidden = !on; $('mtBtn').classList.toggle('on', on);
+  if (!on) { Object.assign(mt, {which: null, ver: null, text: '', spans: [], byKey: new Map(), starts: [0], hl: null, hv: null}); mtEditClose(); $('mtLines').innerHTML = ''; }
+  if (!D) return;
+  if (graphView()) { cy.resize(); cyFit(); } else render();
+  if (on) mtSync();
+}
+async function mtLoad(w, v) {
+  const tok = ++mt.tok;
+  let text = '', err = '';
+  try {
+    if (w === 'page') text = JSON.stringify(toArchModel(mode === 'asis' ? asIs : toBe), null, 2) + '\n';
+    else { const r = await fetch(w === 'model' ? '/api/model' : '/api/target'); if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); text = await r.text(); }
+  } catch (e) { err = `Could not load the file: ${e.message}`; }
+  if (tok !== mt.tok || !mt.on) return;
+  const big = text.length > MTX.MAX;
+  if (big) err = `The file is ${(text.length / 1048576).toFixed(1)} MB, too large to show here. Copy still works.`;
+  let spans = [];
+  if (!err) try { spans = mtScan(text); } catch (e) { err = `The file is not valid JSON (${e.message}); items are not linked.`; }
+  Object.assign(mt, {which: w, ver: v, text, spans, err, starts: big ? [0] : mtLineStarts(text), hl: null, hv: null, lastKey: undefined});
+  mt.byKey = new Map(); for (const s of spans) if (!mt.byKey.has(s.key)) mt.byKey.set(s.key, s);
+  mtSync();
+}
+// Bring the pane up to date: the file when it changed, then the highlight.
+function mtSync() {
+  if (!mt.on) return;
+  const w = mtWhich(), v = mtVer(w), id = w + ':' + (typeof v === 'string' ? v : mt.tok);
+  if (w !== mt.which || v !== mt.ver) {
+    if (mt.loading !== id) { mt.loading = id; mtLoad(w, v).finally(() => { if (mt.loading === id) mt.loading = null; }); }
+    return;
+  }
+  const key = mtSelKey(sel, view, curSeq) ?? (multi.length ? mtSelKey(selOfAnchor(multi[0]), view, curSeq) : null);
+  const hl = key ? mt.byKey.get(key) || null : mt.hl?.pick ? mt.hl : null;
+  const moved = key !== mt.lastKey;
+  mt.lastKey = key; mt.hl = hl;
+  $('mtName').textContent = {model: 'model.json', target: 'target.json', page: 'model (not saved)'}[mt.which] || 'Model text';
+  $('mtInfo').textContent = `${mt.starts.length} lines · ${Math.ceil(mt.text.length / 1024)} KB` + (key && !hl ? ' · selection not in this file' : '');
+  $('mtCopyItem').disabled = !hl;
+  $('mtEdit').hidden = !(collab && mode !== 'asis');
+  $('mtEdit').disabled = !hl || !!mt.err;
+  if (hl && moved) mtReveal(hl);
+  mtRender();
+}
+const selOfAnchor = a => { const [k, ...r] = a.split(':'); return k === 'msg' ? {kind: 'msg', seq: r[0], id: r.slice(1).join(':')} : {kind: k, id: r.join(':')}; };
+const mtLines = sp => sp ? [mtLineOf(mt.starts, sp.a), mtLineOf(mt.starts, Math.max(sp.a, sp.b - 1))] : null;
+function mtReveal(sp) {
+  const [l0, l1] = mtLines(sp), b = $('mtBody'), top = l0 * MTX.LH, bot = (l1 + 1) * MTX.LH;
+  if (top < b.scrollTop || top > b.scrollTop + b.clientHeight - MTX.LH * 2) b.scrollTop = Math.max(0, bot - top > b.clientHeight / 2 ? top - MTX.LH : top - b.clientHeight / 3);
+}
+function mtRender() {
+  if (!mt.on) return;
+  const b = $('mtBody'), n = mt.text.length > MTX.MAX ? 0 : mt.starts.length, off = mt.err ? MTX.LH * 3 : 0;  // room for the message
+  $('mtMsg').textContent = mt.err; $('mtMsg').hidden = !mt.err;
+  $('mtPad').style.height = (n * MTX.LH + off) + 'px';
+  const first = Math.max(0, Math.floor((b.scrollTop - off) / MTX.LH) - MTX.PAD), last = Math.min(n, Math.ceil((b.scrollTop + b.clientHeight) / MTX.LH) + MTX.PAD);
+  const hl = mtLines(mt.hl), hv = mtLines(mt.hv), out = [];
+  for (let i = first; i < last; i++) {
+    const cls = hl && i >= hl[0] && i <= hl[1] ? ' hl' : hv && i >= hv[0] && i <= hv[1] ? ' hv' : '';
+    out.push(mtLineHTML(mt.text, mt.starts, i, cls, MTX.MAXLINE));
+  }
+  $('mtLines').style.transform = `translateY(${first * MTX.LH + off}px)`;
+  $('mtLines').innerHTML = out.join('');
+}
+// The item a line belongs to: the innermost span holding its first non-blank character.
+function mtSpanAtLine(i) {
+  if (!mt.spans.length || i == null) return null;
+  const e = i + 1 < mt.starts.length ? mt.starts[i + 1] : mt.text.length;
+  let o = mt.starts[i]; while (o < e && (mt.text[o] === ' ' || mt.text[o] === '\t')) o++;
+  return mtAt(mt.spans, o);
+}
+const mtLineEv = e => { const el = e.target.closest?.('.ml'); return el ? +el.dataset.l : null; };
+const MT_CY = /^(comp|type|cedge|concept):/;
+function mtHover(sp) {
+  if (sp === mt.hv) return;
+  if (mt.hv && MT_CY.test(mt.hv.key) && view !== 'seq') hlAnchor(mt.hv.key, false);
+  mt.hv = sp;
+  if (sp && MT_CY.test(sp.key) && view !== 'seq') hlAnchor(sp.key, true);
+  mtRender();
+}
+// Select in the editor what a span is.
+function mtPick(sp) {
+  if (!sp) return;
+  const i = sp.key.indexOf(':'), k = i < 0 ? sp.key : sp.key.slice(0, i), id = sp.key.slice(i + 1);
+  if (mt.hv) mtHover(null);
+  multi = [];
+  if (sp.msg) return gotoAnchor(`msg:${sp.msg[0]}:${sp.msg[1]}`);
+  if (k === 'seq') { view = 'seq'; curSeq = id; sel = null; return render(); }
+  if (k === 'gloss') { view = 'glossary'; return gotoAnchor('comp:' + id); }
+  if (['comp', 'type', 'cedge', 'concept'].includes(k)) return gotoAnchor(sp.key);
+  // policy, layers and the other vocabulary sections have no item page: highlight only
+  sel = null; render(); mt.hl = {...sp, pick: true}; mt.lastKey = null; mtSync();
+}
+// The item an edit or a copy covers: a message stands for its sequence.
+const mtItem = () => mt.hl ? (mt.hl.op ? mt.byKey.get(mt.hl.op) : mt.hl) : null;
+async function mtCopy(s, what) {
+  try { await navigator.clipboard.writeText(s); toast(`Copied ${what}.`); } catch { toast('Could not copy: the browser refused.'); }
+}
+function mtEditOpen() {
+  const sp = mtItem(); if (!sp) return;
+  const txt = mtItemText(mt.text, sp);
+  let expect; try { expect = JSON.parse(txt); } catch { return toast('This item is not valid JSON.'); }
+  mt.edit = {key: sp.key, expect};
+  $('mtEditWhat').textContent = `Edit ${sp.key} in the target. Apply saves this item only.`;
+  $('mtEditTa').value = txt; $('mtErr').textContent = '';
+  $('mtEditBox').hidden = false; $('mtEditTa').focus();
+}
+function mtEditClose() { mt.edit = null; $('mtEditBox').hidden = true; }
+async function mtApply() {
+  const ed = mt.edit; if (!ed) return;
+  const err = m => { $('mtErr').textContent = m; };
+  let value;
+  try { value = JSON.parse($('mtEditTa').value); } catch (e) { return err(`Not valid JSON: ${e.message}`); }
+  if (srv && (saveT || sending || loadingTarget || unsent(srv.m, toBe).length)) { publish(); return err('Your other edits are still being saved. Apply again in a moment.'); }
+  $('mtApply').disabled = true; err('');
+  try {
+    const r = await fetch('/api/target/ops', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ops: [{op: 'put', item: ed.key, value, expect: ed.expect}], base_etag: known.modelEtag})});
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 409) { mt.ver = null; mtSync(); return err(`Not saved: ${itemNames([ed.key])} changed meanwhile. The text now shows the saved version; choose Edit item again.`); }
+    if (!r.ok) return err(d.error || `${r.status} ${r.statusText}`);
+    mtEditClose();
+    const undos = undoStack.length;
+    known.targetRev = Math.max(known.targetRev, d.target_rev || 0);
+    await reloadTarget('pane');
+    toast(undoStack.length > undos ? `Saved ${itemNames([ed.key])}. Undo reverts it.` : `Saved ${itemNames([ed.key])}. The diagram does not show this part, so Undo cannot revert it.`);
+    mtSync();
+  } catch (e) { err(`Not saved: ${e.message}`); }
+  finally { $('mtApply').disabled = false; }
+}
+$('mtBtn').addEventListener('click', () => mtToggle());
+$('mtClose').addEventListener('click', () => mtToggle(false));
+$('mtBody').addEventListener('scroll', () => requestAnimationFrame(mtRender));
+$('mtBody').addEventListener('mousemove', e => mtHover(mtSpanAtLine(mtLineEv(e))));
+$('mtBody').addEventListener('mouseleave', () => mtHover(null));
+$('mtBody').addEventListener('click', e => { if (window.getSelection()?.toString()) return; mtPick(mtSpanAtLine(mtLineEv(e))); });
+$('mtCopy').addEventListener('click', () => mtCopy(mt.text, $('mtName').textContent));
+$('mtCopyItem').addEventListener('click', () => { const sp = mt.hl; if (sp) mtCopy(mtItemText(mt.text, sp), sp.key); });
+$('mtEdit').addEventListener('click', mtEditOpen);
+$('mtCancel').addEventListener('click', mtEditClose);
+$('mtApply').addEventListener('click', mtApply);
+$('mtEditTa').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); mtApply(); }
+  if (e.key === 'Escape') { e.stopPropagation(); mtEditClose(); }
+});
+cy.on('mouseover', 'node, edge', e => { if (!mt.on) return; const d = e.target.data(), k = mtSelKey({kind: d.sk, id: d.sid}, view, curSeq), sp = k && mt.byKey.get(k); if (sp && sp !== mt.hv) { mt.hv = sp; mtRender(); } });
+cy.on('mouseout', 'node, edge', () => { if (mt.on && mt.hv) { mt.hv = null; mtRender(); } });
+mtToggle(mt.on);
+// ---------- end model text pane
 
 function render(forceLayout) {
   D = diffModels(asIs, toBe);
