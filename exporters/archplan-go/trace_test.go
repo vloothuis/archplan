@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestInstrumentSourceKeepsLines(t *testing.T) {
@@ -270,5 +271,38 @@ func TestCheckOut(t *testing.T) {
 		if err := checkOut(out, mod); (err == nil) != ok {
 			t.Errorf("checkOut(%s) = %v, want ok %v", out, err, ok)
 		}
+	}
+}
+
+// TestStepsWorstCase reads the largest steps file -steps accepts, in its
+// flattest and its deepest form, and bounds the time and the output.
+func TestStepsWorstCase(t *testing.T) {
+	step := `{"from":"a ","to":"b","fn":"F","args":["x="]}`
+	flat := `[{"name":"n","diagram":{"participants":["a","b"],"root":{"from":"test","to":"test","fn":"T","children":[` +
+		strings.TrimSuffix(strings.Repeat(step+",", (maxStepFileBytes-200)/(len(step)+1)), ",") + `]}}}]`
+	nest := func(n int) string {
+		return `[{"name":"n","diagram":{"root":` + strings.Repeat(`{"from":"a","to":"b","fn":"F","children":[`, n) +
+			`{}` + strings.Repeat(`]}`, n) + `}}]`
+	}
+	if _, err := ParseSteps([]byte(nest(9000))); err == nil {
+		t.Error("nesting past the JSON decoder's depth limit is an error")
+	}
+	for name, data := range map[string]string{"flat": flat, "deep": nest(4990)} {
+		if len(data) > maxStepFileBytes {
+			t.Fatalf("%s: %d bytes", name, len(data))
+		}
+		start := time.Now()
+		scs, err := ParseSteps([]byte(data))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		seq := SequenceFrom(scs[0], func(string) string { return "" })
+		if d := time.Since(start); d > 10*time.Second {
+			t.Errorf("%s: took %v", name, d)
+		}
+		if len(seq.Messages) > maxSeqMessages {
+			t.Errorf("%s: %d messages", name, len(seq.Messages))
+		}
+		t.Logf("%s: %d bytes, %v, %d messages", name, len(data), time.Since(start), len(seq.Messages))
 	}
 }
