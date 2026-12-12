@@ -217,8 +217,9 @@ and in a pull request comment that contains the summary.
 `before.svg`, `after.svg` and `diff.svg`. When a rasterizer is installed
 (`rsvg-convert` from librsvg, ImageMagick's `magick`, or the Python
 package cairosvg), it writes PNG files too; without one it writes a notice
-and goes on. archplan refuses a `DIR` that is a symlink, because in CI it
-may be inside the pull request's checkout.
+and goes on. archplan refuses a `DIR` that is a symlink, or lies under a
+symlinked folder inside the repository, because in CI it may be inside the
+pull request's checkout.
 
 Labels come from the code, so the pull request's author chooses them.
 archplan escapes them for each format and never copies a component id into

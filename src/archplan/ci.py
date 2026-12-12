@@ -311,15 +311,29 @@ def diagram_section(d: dict | None) -> list:
     return out
 
 
-def write_diagrams(path: str, base_model: dict, head_model: dict, d: dict) -> list:
-    """before.svg, after.svg and diff.svg in path, plus PNG when a
-    rasterizer is installed. Returns notes. path must not be a symlink: in
-    CI it may be inside the PR's checkout."""
-    from . import diagram
-    out = Path(path)
-    if out.is_symlink() or (out.exists() and not out.is_dir()):
-        raise ProjectError(f"--diagram-dir {path} is a symlink or not a directory")
+def checked_dir(path: str, root: Path) -> Path:
+    """path as a directory to write into. In CI it may be inside the PR's
+    checkout, where the PR's author can commit a symlink: path and every
+    folder above it, up to the repository root, must not be one. Folders
+    above the root (such as /tmp on macOS) are the runner's."""
+    out = Path(os.path.abspath(path))
+    top = Path(os.path.realpath(root))
+    for d in [out, *out.parents]:
+        if d.is_symlink():
+            at = Path(os.path.realpath(d.parent))
+            if at == top or top in at.parents:
+                raise ProjectError(f"--diagram-dir {path}: {d} is a symlink")
+    if out.exists() and not out.is_dir():
+        raise ProjectError(f"--diagram-dir {path} is not a directory")
     out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def write_diagrams(path: str, base_model: dict, head_model: dict, d: dict, root: Path) -> list:
+    """before.svg, after.svg and diff.svg in path, plus PNG when a
+    rasterizer is installed. Returns notes."""
+    from . import diagram
+    out = checked_dir(path, root)
     if not d or not d.get("graph"):
         return []
     keep, collapse = d["keep"], d["collapsed"]

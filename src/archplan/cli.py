@@ -543,7 +543,7 @@ def cmd_ci(a):
             if a.diagram_dir and base_model is None:
                 notes.append("no diagrams: --diagram-dir needs --base or --base-model")
             elif a.diagram_dir:
-                notes += ci.write_diagrams(a.diagram_dir, base_model, f.model(), res["diagram"])
+                notes += ci.write_diagrams(a.diagram_dir, base_model, f.model(), res["diagram"], p.root)
         target = read_json(p.target_path)
         if target:
             res["plan"] = {"head": ci.plan_gap(f.model(), target), "base": ci.plan_gap(base_model, target)}

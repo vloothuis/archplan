@@ -259,6 +259,10 @@ class CommandTest(TempProject):
         code, _, err = self.run_ci("--no-export", "--base-model", str(base), "--diagram-dir", str(link))
         self.assertEqual(code, 2)
         self.assertIn("symlink", err)
+        code, _, err = self.run_ci("--no-export", "--base-model", str(base), "--diagram-dir", str(link / "sub"))
+        self.assertEqual(code, 2)
+        self.assertIn("symlink", err)
+        self.assertFalse((Path(self.tmp.name) / "sub").exists())
 
 
 class ChangeDiagramTest(unittest.TestCase):
