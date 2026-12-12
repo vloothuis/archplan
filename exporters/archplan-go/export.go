@@ -200,6 +200,13 @@ const (
 // still works. A plain path must exist. Only regular files count.
 func expandSteps(steps []string) ([]string, error) {
 	var out []string
+	cwd, err := os.Getwd()
+	if err == nil {
+		cwd, err = filepath.EvalSymlinks(cwd)
+	}
+	if err != nil {
+		return nil, err
+	}
 	for _, s := range steps {
 		names := []string{s}
 		if strings.ContainsAny(s, "*?[") {
@@ -208,7 +215,24 @@ func expandSteps(steps []string) ([]string, error) {
 				return nil, fmt.Errorf("-steps %q: %w", s, err)
 			}
 			sort.Strings(m)
-			names = m
+			// A relative glob stays in the working directory; an absolute
+			// one in the directory before its first wildcard.
+			base := cwd
+			if filepath.IsAbs(s) {
+				fixed := s[:strings.IndexAny(s, "*?[")]
+				if base, err = filepath.EvalSymlinks(filepath.Dir(fixed + "x")); err != nil {
+					continue // the directory does not exist: no matches
+				}
+			}
+			names = m[:0]
+			for _, n := range m {
+				// A glob is a config value; the files it matches can come
+				// from a pull request. Keep matches inside base, also
+				// through symbolic links.
+				if within(base, n) {
+					names = append(names, n)
+				}
+			}
 		}
 		for _, n := range names {
 			info, err := os.Lstat(n)
@@ -231,6 +255,20 @@ func expandSteps(steps []string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// within reports whether path, with symbolic links resolved, is inside base.
+func within(base, path string) bool {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(base, real)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
 // goModule reads the module path from root/go.mod.

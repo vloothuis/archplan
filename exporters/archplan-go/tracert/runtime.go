@@ -59,6 +59,9 @@ var (
 	// open counts the tests that are still traced. While it is 0, Enter
 	// returns at once: reading the goroutine id walks the whole stack.
 	open atomic.Int64
+	// started counts the tests that have started, so a goroutine knows
+	// when to look up its owner again.
+	started atomic.Int64
 )
 
 // Node is one recorded call.
@@ -80,15 +83,16 @@ type frame struct {
 }
 
 type gstate struct {
-	mu     sync.Mutex // guards stack and last, which a goroutine it starts reads
-	id     uint64
-	pinned bool // runs a test or example: keep the state while the stack is empty
-	test   *testRec
-	base   string // the caller's package when the stack is empty
-	attach *Node  // where the goroutine's first calls go
-	via    string
-	stack  []frame
-	last   map[string]*Node // recent node per function key, for goroutines it starts
+	mu      sync.Mutex // guards stack and last, which a goroutine it starts reads
+	id      uint64
+	pinned  bool  // runs a test or example: keep the state while the stack is empty
+	started int64 // the started count when the owner was looked up
+	test    *testRec
+	base    string // the caller's package when the stack is empty
+	attach  *Node  // where the goroutine's first calls go
+	via     string
+	stack   []frame
+	last    map[string]*Node // recent node per function key, for goroutines it starts
 }
 
 type testRec struct {
@@ -120,6 +124,29 @@ func Enter(pkg, fn string, params ...string) Token {
 	g := current()
 	if g == nil {
 		return Token{}
+	}
+	if !g.pinned && g.started != started.Load() {
+		// A goroutine that outlives a test, such as a pooled worker, belongs
+		// to whichever test runs now: look its owner up again when a test
+		// has started since the last lookup and its own test is over.
+		g.mu.Lock()
+		stale := g.test == nil || g.test.done()
+		g.started = started.Load()
+		busy, at := len(g.stack) > 0, g.pkgAt()
+		g.mu.Unlock()
+		if stale {
+			mu.Lock()
+			delete(gs, g.id)
+			mu.Unlock()
+			if g = current(); g == nil {
+				return Token{}
+			}
+			if busy && g.test != nil {
+				g.mu.Lock()
+				g.base = at // the call comes from the frame the goroutine is in
+				g.mu.Unlock()
+			}
+		}
 	}
 	if t := g.test; t != nil {
 		t.mu.Lock()
@@ -249,7 +276,13 @@ func Untest(t Token) {
 	}
 	g.mu.Lock()
 	g.test, g.base, g.attach, g.via, g.stack, g.last, g.pinned = t.g.test, t.g.base, t.g.attach, t.g.via, t.g.stack, t.g.last, t.g.pinned
+	idle := len(g.stack) == 0 && !g.pinned
 	g.mu.Unlock()
+	if idle { // the test's goroutine ends now
+		mu.Lock()
+		delete(gs, g.id)
+		mu.Unlock()
+	}
 }
 
 // Example marks the calling goroutine as running example name in pkg until
@@ -285,6 +318,7 @@ func start(pkg, name string, failed func() bool) *testRec {
 	mu.Lock()
 	active[rec] = true
 	open.Add(1)
+	started.Add(1)
 	mu.Unlock()
 	return rec
 }
@@ -301,7 +335,7 @@ func current() *gstate {
 	if g != nil {
 		return g
 	}
-	g = &gstate{id: id, base: "?"}
+	g = &gstate{id: id, base: "?", started: started.Load()}
 	owner, attach, how, base := ownerOf(id)
 	if owner != nil {
 		g.test, g.attach, g.via, g.base = owner.test, attach, how, base
@@ -515,7 +549,9 @@ func dumpAll() {
 		if err != nil {
 			continue
 		}
-		top = max(top, id)
+		if id > top { // no max: the runtime compiles under the module's go version
+			top = id
+		}
 		if p, fn := parseCreatedBy(block); p != 0 {
 			ps[id] = p
 			if strings.HasPrefix(fn, "net/http.") {
@@ -524,7 +560,9 @@ func dumpAll() {
 		}
 	}
 	mu.Lock()
-	dumped = max(dumped, top)
+	if top > dumped {
+		dumped = top
+	}
 	if len(parents)+len(ps) > maxGoroutines {
 		parents, via = map[uint64]uint64{}, map[uint64]string{}
 	}
@@ -535,6 +573,13 @@ func dumpAll() {
 		via[k] = v
 	}
 	mu.Unlock()
+}
+
+// done reports whether t is over or no longer traced.
+func (t *testRec) done() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.stopped
 }
 
 // stop ends tracing of t; the caller holds t.mu.

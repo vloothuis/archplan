@@ -172,6 +172,9 @@ func trace(ctx context.Context, opt traceOptions) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	if err := checkOut(outAbs, modDir); err != nil {
+		return 0, err
+	}
 	if err := os.MkdirAll(filepath.Dir(outAbs), 0o755); err != nil {
 		return 0, err
 	}
@@ -205,6 +208,9 @@ func trace(ctx context.Context, opt traceOptions) (int, error) {
 	}
 	if ctx.Err() != nil {
 		return 130, errors.New("interrupted; the old trace files are kept")
+	}
+	if code != 0 && countTraces(fresh) == 0 {
+		return code, errors.New("go test wrote no trace files; the old ones are kept")
 	}
 	n, err := replaceDir(fresh, outAbs)
 	if err != nil {
@@ -519,6 +525,46 @@ func tbParam(ft *ast.FuncType, testing string) string {
 		return name
 	}
 	return ""
+}
+
+// checkOut refuses an output directory that trace would harm by replacing
+// it: the module root or a directory above it, a symbolic link, and an
+// existing directory that holds anything but .json files.
+func checkOut(out, modDir string) error {
+	if rel, err := filepath.Rel(out, modDir); err == nil && (rel == "." || !strings.HasPrefix(rel, "..")) {
+		return fmt.Errorf("-o %s: holds the module; give a directory for trace files only", out)
+	}
+	info, err := os.Lstat(out)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("-o %s: not a directory", out)
+	}
+	entries, err := os.ReadDir(out)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !e.Type().IsRegular() || filepath.Ext(e.Name()) != ".json" {
+			return fmt.Errorf("-o %s: holds %s, which is not a trace file; give a directory for trace files only", out, e.Name())
+		}
+	}
+	return nil
+}
+
+func countTraces(dir string) int {
+	entries, _ := os.ReadDir(dir)
+	n := 0
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), ".tmp-") {
+			n++
+		}
+	}
+	return n
 }
 
 // replaceDir moves fresh to out, replacing out, and returns the number of

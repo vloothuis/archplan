@@ -44,3 +44,7 @@ func ExampleShout() {
 	fmt.Println(Shout([]string{"e"}))
 	// Output: [E]
 }
+
+func TestWorkerA(t *testing.T) { Work("a") }
+
+func TestWorkerB(t *testing.T) { Work("b") }

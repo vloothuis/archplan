@@ -153,7 +153,8 @@ to a temporary directory and passes them to `go test -overlay`:
   `via: "http"` when an HTTP server ran it.
 
 A call becomes a step when it goes from one package to another. Steps hold
-parameter names, never values. Runs of identical calls fold into loops. A
+parameter names, never values. Test and subtest names do go into the files
+and their titles, so do not name a subtest after secret test data. Runs of identical calls fold into loops. A
 scenario keeps at most 400 calls, and a test is no longer traced after
 100,000 calls; the title then ends in "(truncated)". A test that writes no
 call between two packages of the module writes no file.

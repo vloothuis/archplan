@@ -129,6 +129,17 @@ func TestIsTestName(t *testing.T) {
 
 func TestExpandSteps(t *testing.T) {
 	d := t.TempDir()
+	t.Chdir(d)
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "x.json"), []byte("[]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(d, "out")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := expandSteps([]string{filepath.Join("out", "*.json")}); err != nil || len(got) != 0 {
+		t.Fatalf("a glob through a symlinked directory outside: %v %v", got, err)
+	}
 	for _, n := range []string{"b.json", "a.json"} {
 		if err := os.WriteFile(filepath.Join(d, n), []byte("[]"), 0o600); err != nil {
 			t.Fatal(err)
@@ -203,7 +214,7 @@ func TestTraceFixture(t *testing.T) {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	want := []string{"a: ExampleShout", "a: TestShout", "a: TestSub/one", "a: TestSub/two", "web: TestServe"}
+	want := []string{"a: ExampleShout", "a: TestShout", "a: TestSub/one", "a: TestSub/two", "a: TestWorkerA", "a: TestWorkerB", "web: TestServe"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("scenarios %v, want %v (stale files removed, TestNothingCrosses and TestLine write none)", names, want)
 	}
@@ -216,6 +227,8 @@ func TestTraceFixture(t *testing.T) {
 		"a: TestSub/two":  {`"fn":"Upper","via":"go"`},
 		"web: TestServe":  {`"fn":"Handler.func1","via":"http"`},
 		"a: ExampleShout": {`"fn":"Shout"`},
+		"a: TestWorkerA":  {`"from":"example.com/tracefix/a","to":"example.com/tracefix/b","fn":"Upper"`},
+		"a: TestWorkerB":  {`"from":"example.com/tracefix/a","to":"example.com/tracefix/b","fn":"Upper"`},
 	} {
 		d := dump(name)
 		for _, p := range parts {
@@ -229,7 +242,33 @@ func TestTraceFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.Sequences) != 5 {
+	if len(m.Sequences) != 7 {
 		t.Fatalf("%d sequences", len(m.Sequences))
+	}
+}
+
+func TestCheckOut(t *testing.T) {
+	mod := t.TempDir()
+	pkg := filepath.Join(mod, "a")
+	if err := os.MkdirAll(pkg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pkg, "a.go"), []byte("package a"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	traces := filepath.Join(mod, "traces")
+	if err := os.MkdirAll(traces, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(traces, "x.json"), []byte("[]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for out, ok := range map[string]bool{
+		mod: false, filepath.Dir(mod): false, pkg: false,
+		traces: true, filepath.Join(mod, "new"): true,
+	} {
+		if err := checkOut(out, mod); (err == nil) != ok {
+			t.Errorf("checkOut(%s) = %v, want ok %v", out, err, ok)
+		}
 	}
 }

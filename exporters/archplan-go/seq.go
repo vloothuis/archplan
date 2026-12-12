@@ -137,6 +137,9 @@ func (b *seqBuilder) walk(s Step, depth int, frag string) {
 		return
 	}
 	from, to := b.participant(s.From), b.participant(s.To)
+	if !b.seen[from] || !b.seen[to] {
+		return // over maxSeqParticipants
+	}
 	key := from + ">" + to + ":" + s.Fn
 	b.count[key]++
 	b.seq.Messages = append(b.seq.Messages, Message{
