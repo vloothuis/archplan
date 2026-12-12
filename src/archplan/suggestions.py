@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import uuid
 
-from .model import edited, save_edited, violations
+from .model import apply_to_target, edited, pin, violations
 from .project import Project
 from .store import Conflict, JsonStore, NotFound, stamp
 
@@ -55,8 +55,10 @@ class Suggestions(JsonStore):
             if reason:
                 sg["reason"] = reason
             if idx:
-                m, _ = preview(p, sg, idx)
-                save_edited(p, m, "agent-suggestion")
+                try:
+                    apply_to_target(p, [sg["ops"][i] for i in idx], "agent-suggestion")
+                except (KeyError, ValueError) as e:
+                    raise Conflict(f"no longer applies to the target: {e}") from e
             sg["accepted"] = idx
             sg["status"] = ("rejected" if not idx else "accepted" if len(idx) == len(sg["ops"]) else "partial")
             sg["decided"] = stamp()
@@ -95,6 +97,6 @@ def propose(p: Project, ops: list, note: str = "", thread: str | None = None, ki
     """Check ops against the current target, then store them as a pending
     suggestion. Raises ValueError when an op does not apply."""
     m, done = edited(p, ops)
-    sg = Suggestions(p.dir).create(ops, note, thread, kind)
+    sg = Suggestions(p.dir).create(pin(p.target_or_model(), ops), note, thread, kind)
     return {"suggestion": sg["id"], "status": "pending", "ops": len(ops), "would_apply": done,
             "violations_after": len(violations(m))}

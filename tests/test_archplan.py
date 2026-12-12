@@ -4002,8 +4002,9 @@ class FailedModelLoadTest(unittest.TestCase):
         return self.run_js(f"""
             const SAMPLE = {{}}, BASE = {'SAMPLE' if base_is_sample else '{}'};
             const collab = {{}}, restored = true, known = {{}}, puts = [];
-            let saveT = null, saving = 0, lastPub = '';
-            const buildPlan = () => ({{}}), pubSig = () => 'sig', toArchModel = x => x, planMD = () => '', planJSON = () => ({{}});
+            let saveT = null;
+            const buildPlan = () => ({{}}), planMD = () => '', planJSON = () => ({{}});
+            const sendTarget = () => puts.push('/api/target/ops');
             const toBe = {{}}, asIs = {{}}, D = null, intent = '';
             const api = async (m, p) => {{ puts.push(p); return {{target_rev: 1}}; }};
             {fn}
@@ -4014,7 +4015,7 @@ class FailedModelLoadTest(unittest.TestCase):
         self.assertEqual(self.publishes(True), [])
 
     def test_publish_saves_a_project_model(self):
-        self.assertEqual(self.publishes(False), ["/api/target", "/api/plan"])
+        self.assertEqual(self.publishes(False), ["/api/target/ops", "/api/plan"])
 
 
 if __name__ == "__main__":
