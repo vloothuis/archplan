@@ -420,7 +420,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
       <div id="edgeAct"></div>
       <div id="pop"></div>
       <div id="canvasBar">
-        <button class="tb" id="undoBtn" title="Undo (⌘Z)">↶</button>
+        <button class="tb" id="undoBtn" title="Undo (⌘Z)">↶</button><button class="tb" id="redoBtn" title="Redo (⇧⌘Z)">↷</button>
         <button class="tb" id="connectBtn" title="Connect: drag between boxes. Holding Shift does the same.">⤳</button>
         <button class="tb" id="layoutBtn" title="Lay out the diagram again">⟲</button>
         <span class="tsep"></span>
@@ -565,7 +565,7 @@ let asIs = clone(SAMPLE);
 let toBe = clone(SAMPLE);
 let focus = new Set(), showExternal = false, seqFilter = '', glossMode = 'map';
 let hideLeaves = localStorage.getItem('archplan.hideLeaves') === '1';
-let undoStack = [];
+let undoStack = [], redoStack = [], undoSnap = null;
 let view = 'types', mode = 'diff', page = 'plan', curSeq = 'PlaceOrder';
 let sel = null;
 let positions = {components: {}, types: {}, glossary: {}};
@@ -591,7 +591,6 @@ marked.use({renderer: {
 }});
 let threads = [], threadsVer = -1, collab = null, composeKey = null, pollKey = '-1';
 const known = {modelEtag: null, targetRev: 0};
-let lastPub = '';
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 6000); }
 const threadsOn = key => threads.filter(t => t.anchor === key);
 // A group anchor is group:<anchor>|<anchor>|..., sorted, for a comment on several items at once.
@@ -669,7 +668,7 @@ const typingIn = (fields, unsaved) => !!unsaved || fields.some(f => f.visible &&
 function userTyping() {
   const fields = [...document.querySelectorAll('textarea, input:not([type]), input[type=text], input[type=search]')]
     .filter(x => x.id !== 'palIn').map(x => ({value: x.value, rendered: x.defaultValue, focused: x === document.activeElement, visible: !!x.offsetParent}));
-  return typingIn(fields, saveT || saving);
+  return typingIn(fields, saveT || sending);
 }
 const RESUME = 'archplan.resume';
 function reloadPage() {
@@ -715,8 +714,6 @@ async function pollThreads() {
     } catch { await new Promise(r => setTimeout(r, 3000)); }
   }
 }
-// The page's edit state, to publish only real changes.
-const pubSig = () => JSON.stringify([toBe, intent]);
 const sameJSON = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Three-way rebase of a target onto a new as-is model: an item the target left
 // as it was in the old as-is (b) follows the code (c); an item the target added,
@@ -765,8 +762,9 @@ async function reloadAsIs() {
     try { loadModel(await api('GET', '/api/model'), 'model'); await restoreTarget(); } catch (err) { toast(`Could not load the model: ${err.message}`); }
     return;
   }
-  let r;
-  try { r = parsed(await api('GET', '/api/model')); } catch (err) { return toast(`Could not load the new model: ${err.message}`); }
+  let r, raw;
+  try { raw = await api('GET', '/api/model'); r = parsed(raw); } catch (err) { return toast(`Could not load the new model: ${err.message}`); }
+  if (srv?.isModel) srv = {...srv, raw, m: parsed(raw).m};  // no target yet: the server edits the model
   if (sameJSON(r.m, BASE)) return;
   const old = BASE;
   const rb = old ? rebase(old, r.m, toBe) : {m: clone(r.m), taken: 0};
@@ -774,22 +772,39 @@ async function reloadAsIs() {
   render();
   toast(`Code model refreshed${META.commit && META.commit !== '?' ? ' at ' + META.commit : ''}: ${rb.taken} items follow the code; the plan is updated.`);
 }
-// The saved target changed outside this page (the agent's edit_target, or another tab).
-async function reloadTarget(by) {
-  let r;
-  try { r = parsed(await api('GET', '/api/target')); } catch { return; }
-  if (sameJSON(r.m, toBe)) return;
-  undoStack.push(clone(toBe)); toBe = r.m; verifyStage = 0; lastPub = pubSig();
-  render();
-  toast(by === 'agent' ? 'The agent changed the target model. See Diff; Undo reverts it.' : 'The target model changed in another window.');
+// The saved target changed outside this page (the agent, or another tab).
+// This page's unsent edits stay on top of it, except on the items in drop:
+// those the server refused because they changed meanwhile.
+async function reloadTarget(by, drop = new Set()) {
+  if (sending || loadingTarget) { reloadAfter = true; return; }
+  loadingTarget = true; reloadAfter = false;
+  let raw;
+  try { raw = await api('GET', '/api/target'); } catch { return; } finally { loadingTarget = false; }
+  const nu = parsed(raw).m, mine = srv ? unsent(srv.m, toBe) : [];
+  srv = {raw, m: nu, intent: srv?.intent, isModel: false};
+  const next = clone(nu);
+  for (const [k, , v] of mine) if (!drop.has(k)) setItem(next, k, cloneItem(v), 'deps');
+  if (!sameJSON(next, toBe)) {
+    checkpoint(); toBe = next; verifyStage = 0;
+    render();
+    toast(drop.size ? `Not saved: ${itemNames([...drop])} changed elsewhere meanwhile. This page now shows that version; Undo puts your edit back.`
+      : by === 'agent' || by === 'agent-suggestion' ? 'The agent changed the target model. See Diff; Undo reverts it.' : 'The target model changed elsewhere. See Diff; Undo reverts it.');
+  }
+  if (reloadAfter) return reloadTarget(by);
+  publish();
 }
 // On load: the saved target and intent, rebased when the code moved on since.
 async function restoreTarget() {
   const st = await api('GET', '/api/state');
   intent = st.intent || '';
   known.targetRev = st.target_rev || 0;
-  if (!st.has_target) { lastPub = pubSig(); return render(); }
-  const t = parsed(await api('GET', '/api/target')).m;
+  if (!st.has_target) {  // the server applies the first edit to the as-is model
+    const raw = await api('GET', '/api/model');
+    srv = {raw, m: parsed(raw).m, intent, isModel: true};
+    return render();
+  }
+  const raw = await api('GET', '/api/target'), t = parsed(raw).m;
+  srv = {raw, m: parsed(raw).m, intent, isModel: false};
   let msg = '';
   if (st.base_current) toBe = t;
   else {
@@ -799,7 +814,6 @@ async function restoreTarget() {
     toBe = rb.m;
     msg = `The code changed since the target was saved; ${rb.taken} items now follow the code.`;
   }
-  if (!msg) lastPub = pubSig();
   render();
   if (msg) toast(msg);
 }
@@ -817,7 +831,89 @@ async function fetchModel(url, tries = 1, wait = ms => new Promise(res => setTim
   }
 }
 // ---------- end model fetch
-let saveT = null, saving = 0;
+// ---------- target ops
+// Every edit reaches the server as item ops, not as the whole model: put or
+// remove one item (a component, type, sequence, dependency, concept, a
+// component's glossary, the policy or the layers), keyed as in
+// core/targetops.py. Each op carries the item as this page last saw it on the
+// server ("expect"), so an edit never overwrites a change the agent made to
+// the same item meanwhile, and edits to different items both survive.
+const ITEM_MAPS = {comp: ['components'], type: ['types'], seq: ['sequences'], concept: ['vocabulary', 'concepts'], gloss: ['vocabulary', 'components']};
+const cloneItem = x => x === undefined ? undefined : clone(x);
+const stable = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(y => [y, x[y]])) : x);
+// The items of a model, by key. deps names its dependency list: 'dependencies'
+// in archmodel files, 'deps' in the page's own model.
+function itemsOf(m, deps = 'dependencies') {
+  const out = new Map();
+  for (const [pre, path] of Object.entries(ITEM_MAPS)) {
+    let d = m; for (const k of path) d = d?.[k];
+    for (const [id, v] of Object.entries(d || {})) out.set(pre + ':' + id, v);
+  }
+  for (const d of m[deps] || []) out.set(`cedge:${d.from}->${d.to}`, d);
+  for (const k of ['policy', 'layers']) if (m[k] !== undefined) out.set(k, m[k]);
+  for (const [k, v] of Object.entries(m.vocabulary || {})) if (k !== 'concepts' && k !== 'components') out.set('vocabulary:' + k, v);
+  return out;
+}
+// Set the item at key to v in place; undefined removes it.
+function setItem(m, key, v, deps = 'dependencies') {
+  const i = key.indexOf(':'), kind = i < 0 ? key : key.slice(0, i), rest = key.slice(i + 1);
+  if (ITEM_MAPS[kind]) {
+    let d = m;
+    for (const k of ITEM_MAPS[kind]) { if (v === undefined && !d[k]) return; d = d[k] ||= {}; }
+    if (v === undefined) delete d[rest]; else d[rest] = v;
+  } else if (kind === 'cedge') {
+    const j = rest.indexOf('->'), a = rest.slice(0, j), b = rest.slice(j + 2), ds = m[deps] ||= [];
+    const at = ds.findIndex(d => d.from === a && d.to === b);
+    if (v === undefined) { if (at >= 0) ds.splice(at, 1); } else if (at < 0) ds.push(v); else ds[at] = v;
+  } else if (kind === 'vocabulary') {
+    if (v === undefined) { if (m.vocabulary) delete m.vocabulary[rest]; } else (m.vocabulary ||= {})[rest] = v;
+  } else if (v === undefined) delete m[key]; else m[key] = v;
+}
+// [key, before, after] for each item that differs between a and b.
+function itemDiff(a, b, deps) {
+  const x = itemsOf(a, deps), y = itemsOf(b, deps), out = [];
+  for (const k of new Set([...x.keys(), ...y.keys()])) if (stable(x.get(k)) !== stable(y.get(k))) out.push([k, x.get(k), y.get(k)]);
+  return out;
+}
+// The ops that turn the server's target into this page's: before and after
+// are archmodel views of both, raw is what the server holds.
+function targetOps(raw, before, after) {
+  const have = itemsOf(raw);
+  return itemDiff(before, after).map(([k, , v]) => v === undefined
+    ? {op: 'remove', item: k, expect: have.get(k) ?? null}
+    : {op: 'put', item: k, value: v, expect: have.get(k) ?? null});
+}
+function applyOps(raw, ops) { for (const o of ops) setItem(raw, o.item, o.op === 'put' ? clone(o.value) : undefined); }
+// Undo and redo: one entry per edit, holding only the items it changed. An
+// entry applies only while those items are as it left them, so undoing never
+// reverts someone else's later change.
+function applyEntry(m, entry, undo) {
+  const cur = itemsOf(m, 'deps');
+  const moved = entry.filter(([k, b, a]) => stable(cur.get(k)) !== stable(undo ? a : b)).map(([k]) => k);
+  if (moved.length) return moved;
+  for (const [k, b, a] of entry) setItem(m, k, cloneItem(undo ? b : a), 'deps');
+  return [];
+}
+// ---------- end target ops
+const unsent = (server, page) => itemDiff(server, page, 'deps');
+const itemNames = keys => keys.slice(0, 3).map(k => { try { return anchorLabel(k); } catch { return k; } }).join(', ') + (keys.length > 3 ? ` and ${keys.length - 3} more` : '');
+// Remember the model before an edit; render() turns it into one undo entry.
+function checkpoint() { undoSnap ||= clone(toBe); }
+function commitUndo() {
+  if (!undoSnap) return;
+  const e = itemDiff(undoSnap, toBe, 'deps'); undoSnap = null;
+  if (e.length) { undoStack.push(e); redoStack = []; }
+}
+function undoRedo(undo) {
+  const from = undo ? undoStack : redoStack, e = from.pop();
+  if (!e) return;
+  const moved = applyEntry(toBe, e, undo);
+  if (moved.length) { render(); return toast(`Cannot ${undo ? 'undo' : 'redo'}: ${itemNames(moved)} changed since.`); }
+  (undo ? redoStack : undoStack).push(e);
+  verifyStage = 0;
+  render();
+}
+let saveT = null, srv = null, sending = false, loadingTarget = false, reloadAfter = false;
 // Publish the target model and plan for the agent (get_plan, get_item).
 // Never the built-in sample: a page that failed to load the project's model
 // still holds it, and publishing it would overwrite the project's target.
@@ -826,14 +922,35 @@ function publish() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
     saveT = null;
-    const P = buildPlan(asIs, toBe, D), sig = pubSig();
-    if (sig !== lastPub) {
-      lastPub = sig; saving++;
-      api('PUT', '/api/target', {target: toArchModel(toBe), base_etag: known.modelEtag, intent})
-        .then(r => { known.targetRev = Math.max(known.targetRev, r.target_rev); }).catch(() => {}).finally(() => saving--);
-    }
+    sendTarget();
+    const P = buildPlan(asIs, toBe, D);
     api('PUT', '/api/plan', {md: planMD(P), json: planJSON(P)}).catch(() => {});
-  }, 800);
+  }, 300);
+}
+// Send this page's unsent edits as one batch of item ops; one batch at a time.
+async function sendTarget() {
+  if (!srv || sending || loadingTarget) return;
+  const ops = targetOps(srv.raw, toArchModel(srv.m), toArchModel(toBe));
+  if (!ops.length && intent === srv.intent) return;
+  sending = true;
+  const since = known.targetRev, sentIntent = intent;
+  let drop = null;
+  try {
+    const r = await fetch('/api/target/ops', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ops, base_etag: known.modelEtag, intent: sentIntent})});
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) {
+      applyOps(srv.raw, ops); srv.m = parsed(srv.raw).m; srv.intent = sentIntent; srv.isModel = false;
+      if (d.target_rev > since + 1) reloadAfter = true;  // someone else saved in between
+      known.targetRev = Math.max(known.targetRev, d.target_rev);
+    } else if (r.status === 409) {  // the server lists at most 100 items: beyond that, drop the whole batch
+      drop = new Set(d.conflict_count > (d.conflicts || []).length ? ops.map(o => o.item) : d.conflicts || []);
+    }
+    else toast(`The target was not saved: ${d.error || r.status}`);
+  } catch { /* offline: the next edit sends these items again */ }
+  sending = false;
+  if (drop || reloadAfter) { reloadAfter = false; return reloadTarget(undefined, drop || new Set()); }
+  publish();
 }
 let restored = false;
 let D = null;
@@ -1142,14 +1259,14 @@ function parseMethod(str) { const i = str.indexOf('('); return i > 0 ? {name: st
 
 function edit(fn) {
   if (mode === 'asis') mode = 'diff';
-  undoStack.push(clone(toBe));
+  checkpoint();
   fn(toBe);
   verifyStage = 0;
   render();
 }
 
 function applyDemo() {
-  undoStack.push(clone(toBe));
+  checkpoint();
   toBe = clone(SAMPLE);
   const m = toBe;
   forbid(m, 'order', 'storage'); forbid(m, 'order', 'notify');
@@ -2160,7 +2277,7 @@ document.addEventListener('keydown', ev => {
   if (ev.key === 'Shift') { shiftDown = true; cy.autoungrabify(true); document.body.classList.add('connect-mode'); }
   if (ev.target.closest?.('input, textarea, select')) return;
   if (ev.key === 'Escape') { closePop(); acHide(); sel = null; multi = []; page = homePage(); render(); return; }
-  if (ev.metaKey || ev.ctrlKey || ev.altKey) { if (ev.key === 'z') { ev.preventDefault(); $('undoBtn').click(); } return; }
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) { if (ev.key.toLowerCase() === 'z') { ev.preventDefault(); $(ev.shiftKey ? 'redoBtn' : 'undoBtn').click(); } else if (ev.key === 'y' && ev.ctrlKey) { ev.preventDefault(); $('redoBtn').click(); } return; }
   if (plOn() && (ev.key === ',' || ev.key === '.')) { plStop(); return plGo(PL.i + (ev.key === '.' ? 1 : -1)); }
   if (plOn() && (ev.key === 'p' || ev.key === 'P')) return plPlay();
   const V = {1: 'components', 2: 'types', 3: 'seq', 4: 'glossary'}[ev.key];
@@ -4222,7 +4339,7 @@ function loadModel(j, name) {
   const seed = r.m.seedNotes; delete r.m.seedNotes;
   for (const [k, v] of Object.entries(seed)) if (v && !threads.some(t => t.anchor === k && t.messages[0].text === v)) addThread(k, v);
   BASE = r.m; META = r.meta; intent = ''; asIs = clone(BASE); toBe = clone(BASE);
-  focus = new Set(); showExternal = false; seqFilter = ''; undoStack = []; sel = null; verifyStage = 0;
+  focus = new Set(); showExternal = false; seqFilter = ''; undoStack = []; redoStack = []; undoSnap = null; sel = null; verifyStage = 0;
   positions = {components: {}, types: {}, glossary: {}}; viewports = {};
   curSeq = Object.keys(toBe.sequences)[0] || '';
   view = Object.keys(toBe.types).length > BIG_TYPES ? 'components' : 'types'; mode = 'diff'; page = homePage();
@@ -4234,7 +4351,7 @@ function loadTarget(j, name) {
   let r;
   try { r = fromArchModel(j); } catch (err) { alert(`${name}: ${err.message}`); return; }
   const seed = r.m.seedNotes; delete r.m.seedNotes;
-  undoStack.push(clone(toBe)); toBe = r.m; verifyStage = 0;
+  checkpoint(); toBe = r.m; verifyStage = 0;
   for (const [k, v] of Object.entries(seed)) if (v && !threads.some(t => t.anchor === k && t.messages[0].text === v)) addThread(k, v);
   render();
 }
@@ -4972,7 +5089,7 @@ async function exportFromCode() {
   toast('Exporting the model from the code…');
   try { await api('POST', '/api/export'); toast('Export done. The model reloads.'); } catch (err) { alert(`Export failed: ${err.message}. Run \`archplan export\` in a terminal to see why.`); }
 }
-function resetTarget() { undoStack.push(clone(toBe)); toBe = clone(BASE); sel = null; multi = []; verifyStage = 0; positions = {components: {}, types: {}, glossary: {}}; viewports = {}; render(); toast('The target is the as-is model again. Undo reverts this.'); }
+function resetTarget() { checkpoint(); toBe = clone(BASE); sel = null; multi = []; verifyStage = 0; positions = {components: {}, types: {}, glossary: {}}; viewports = {}; render(); toast('The target is the as-is model again. Undo reverts this.'); }
 const PAL = {items: [], i: 0};
 function palOpen() { closeMenus(); $('palette').hidden = false; $('palIn').value = ''; palUpdate(); $('palIn').focus(); }
 function palClose() { $('palette').hidden = true; }
@@ -4987,7 +5104,7 @@ function palUpdate() {
   it('view', showExternal ? 'Hide external libraries' : 'Show external libraries', () => { showExternal = !showExternal; positions.components = {}; render(true); });
   OVERLAYS.forEach(([o, l]) => it('overlay', 'Overlay: ' + l, () => setOverlay(o)));
   [['intent', 'Intent'], ['rules', 'Rules'], ['open', 'Open discussions'], ['planned', 'Planned refactors'], ['tasks', 'Changes to the model'], ['done', 'Done'], ['changes', 'All differences'], ['check', 'Check against the code']].forEach(([s, l]) => it('plan', l, () => gotoSec(s)));
-  it('action', 'Re-layout', () => $('layoutBtn').click()); it('action', 'Fit the diagram', () => $('fitBtn').click()); it('action', 'Undo', () => $('undoBtn').click());
+  it('action', 'Re-layout', () => $('layoutBtn').click()); it('action', 'Fit the diagram', () => $('fitBtn').click()); it('action', 'Undo', () => $('undoBtn').click()); it('action', 'Redo', () => $('redoBtn').click());
   for (const x of [...shareItems(), ...moreItems()]) if (x.label && !x.off) it('action', x.label, x.run);
   for (const t of curPlan().tasks) it('task', `${t.id} ${t.title}`, () => showTask(t.key));
   for (const [id, s] of Object.entries(toBe.sequences)) it('sequence', s.title || id, () => { view = 'seq'; curSeq = id; sel = null; render(); });
@@ -5080,7 +5197,8 @@ function render(forceLayout) {
   $('seqSel').innerHTML = seqOptions(curSeq);
   $('stkOpt').style.display = view === 'components' && SCN?.concerns && Object.keys(SCN.concerns).length ? '' : 'none';
   $('stkChk').checked = showStk;
-  $('undoBtn').disabled = !undoStack.length;
+  commitUndo();
+  $('undoBtn').disabled = !undoStack.length; $('redoBtn').disabled = !redoStack.length;
   const glossTable = view === 'glossary' && (glossMode === 'table' || (!hasVocab(asIs) && !hasVocab(toBe)));
   $('glossMode').value = glossMode;
   $('cy').style.visibility = view === 'seq' || view === 'roles' || glossTable ? 'hidden' : 'visible';
@@ -5101,7 +5219,8 @@ $('views').addEventListener('click', e => { const b = e.target.closest('[data-vi
 $('viewSel').addEventListener('change', e => { view = e.target.value; sel = null; render(); });
 $('modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; if (mode === 'sugg') SUG.active ||= pending()[0]?.id; render(); } });
 $('seqSel').addEventListener('change', e => { curSeq = e.target.value; if (seqFilter) seqFilter = curSeq; sel = null; e.target.blur(); render(); });
-$('undoBtn').addEventListener('click', () => { if (undoStack.length) { toBe = undoStack.pop(); verifyStage = 0; render(); } });
+$('undoBtn').addEventListener('click', () => undoRedo(true));
+$('redoBtn').addEventListener('click', () => undoRedo(false));
 $('layoutBtn').addEventListener('click', () => { if (view !== 'seq' && view !== 'glossary') render(true); });
 setTimeout(() => $('hint').style.display = 'none', 12000);
 window.addEventListener('resize', () => { if (view !== 'seq') cy.resize(); });

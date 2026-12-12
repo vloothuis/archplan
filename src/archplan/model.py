@@ -6,7 +6,8 @@ import copy
 import json
 import re
 
-from .project import Project, ProjectError, etag, read_json
+from .project import Project, ProjectError, read_json
+from .core import targetops
 from .core.policy import allowed, leaks
 
 ANCHORS = ("Anchors name what a thread is about: type:<type id>, comp:<component id>, "
@@ -145,7 +146,12 @@ EDIT_OPS = {
     "remove_concept": "{op, id}: remove a concept and drop it from every uses and avoid list",
     "set_glossary": "{op, component, uses?, avoid?}: the concept ids a component may name (uses) and must not "
                     "name (avoid); each given list replaces the old one",
+    "put": "{op, item, value, expect?}: set one item to value; item is comp:<id>, type:<id>, seq:<id>, "
+           "cedge:<from>-><to>, concept:<id>, gloss:<component>, vocabulary:<section>, policy or layers. "
+           "With expect (null: absent), the op conflicts when the item differs from it",
+    "remove": "{op, item, expect?}: remove one item (keys as for put)",
 }
+OPS_MAX = 20000  # ops in one edit
 CONCEPT_KINDS = ("domain", "vendor", "technical")
 
 
@@ -249,8 +255,20 @@ def apply_edits(m: dict, ops: list) -> list:
         if tid not in types:
             raise ValueError(f"no type {tid!r}")
 
-    for op in ops:
+    if len(ops) > OPS_MAX:
+        raise ValueError(f"at most {OPS_MAX} ops at once")
+    i = 0
+    while i < len(ops):
+        op, i = ops[i], i + 1
         o = op.get("op")
+        if o in ("put", "remove"):
+            # a run of item ops applies as one batch, so its dependency index is built once
+            j = i
+            while j < len(ops) and isinstance(ops[j], dict) and ops[j].get("op") in ("put", "remove"):
+                j += 1
+            out += targetops.apply(m, ops[i - 1:j])
+            i = j
+            continue
         if o == "add_component":
             cid = op["id"]
             if cid in comps:
@@ -325,18 +343,40 @@ def edited(p: Project, ops: list) -> tuple:
     return m, apply_edits(m, ops)
 
 
-def save_edited(p: Project, m: dict, by: str) -> int:
-    """Save an edited target. The first target starts from the current model, so
-    that model becomes its base."""
-    base = None if p.target_path.exists() else etag(p.model_path)
-    return p.save_target(m, by, base)
+def pin(m: dict, ops: list) -> list:
+    """ops with each put and remove that has no "expect" pinned to the item as
+    it is in m (after the ops before it). A suggestion accepted later then
+    conflicts instead of overwriting a change the human made to that item."""
+    work, out = copy.deepcopy(m), []
+    for op in ops:
+        if isinstance(op, dict) and op.get("op") in ("put", "remove") and "expect" not in op:
+            cur = targetops.get(work, op.get("item"))
+            op = {**op, "expect": None if cur is targetops.MISSING else copy.deepcopy(cur)}
+        apply_edits(work, [op])
+        out.append(op)
+    return out
+
+
+def apply_to_target(p: Project, ops: list, by: str, base_etag: str | None = None, apply=None, **state) -> tuple:
+    """Apply ops to the target as it is on disk, under the target lock, and
+    save it: (one line per op, revision). All ops apply or none. apply is
+    the function that applies them (apply_edits by default)."""
+    if not isinstance(ops, list) or not all(isinstance(o, dict) for o in ops):
+        raise ValueError("ops must be a list of objects")
+
+    def fn(m):
+        work = copy.deepcopy(m)
+        done = (apply or apply_edits)(work, ops)
+        m.clear()
+        m.update(work)
+        return done
+    return p.update_target(fn, by, base_etag, **state)
 
 
 def edit_target(p: Project, ops: list, by: str = "agent") -> dict:
     """Apply ops to the target model and save it. All ops apply or none."""
-    m, done = edited(p, ops)
-    rev = save_edited(p, m, by)
-    return {"applied": done, "target_rev": rev, "violations": len(violations(m)),
+    done, rev = apply_to_target(p, ops, by)
+    return {"applied": done, "target_rev": rev, "violations": len(violations(p.target_or_model())),
             "note": "The editor shows the change in its Diff view within a few seconds and "
                     "recomputes the plan; call get_plan afterwards to see the tasks."}
 
