@@ -28,17 +28,20 @@ def layer_findings(prof: dict, model: dict) -> list:
         return []
     name = namer(model)
     g = graph(model)
-    down, up = Counter(), defaultdict(list)  # (higher, lower) -> count / upward edges
+    # Layers order the components of one subproject. A dependency between two
+    # subprojects is a crossing (subprojects.crossing), never upward.
+    sub = {c: (v or {}).get("subproject") for c, v in (model.get("components") or {}).items()}
+    down, up = Counter(), defaultdict(list)  # (subproject, higher, lower) -> count / upward edges
     for (a, b) in sorted(g):
-        if a in rank and b in rank and rank[a] != rank[b]:
-            pair = tuple(sorted((rank[a], rank[b])))
+        if a in rank and b in rank and rank[a] != rank[b] and sub.get(a) == sub.get(b):
+            pair = (sub.get(a) or "", *sorted((rank[a], rank[b])))
             if rank[a] < rank[b]:
                 down[pair] += 1
             else:
                 up[pair].append((a, b))
     out = []
     for pair, edges in sorted(up.items()):
-        hi, lo = layers[pair[0]], layers[pair[1]]
+        hi, lo = layers[pair[1]], layers[pair[2]]
         total = down[pair] + len(edges)
         share = down[pair] / total
         basis = f"{down[pair]} of {total} dependencies between these layers go down"
@@ -46,7 +49,7 @@ def layer_findings(prof: dict, model: dict) -> list:
             comps = sorted({a for a, _ in edges})
             ev = [x for a, b in edges for x in g[(a, b)]["evidence"][:1]]
             out.append(finding(
-                "layers.upward", ("layers", lo.get("name"), hi.get("name")),
+                "layers.upward", ("layers", lo.get("name"), hi.get("name"), *([pair[0]] if pair[0] else [])),
                 f"Most dependencies between {lo.get('name')} and {hi.get('name')} go up: "
                 f"{lo.get('name')} may not belong below {hi.get('name')}.",
                 f"{plural(len(edges), 'dependency', 'dependencies')} from {plural(len(comps), 'component')} in "

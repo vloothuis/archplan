@@ -34,7 +34,7 @@
       "items": {
         "type": "object",
         "required": ["id", "name"],
-        "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
+        "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "subproject": { "type": "string" } }
       }
     },
     "components": {
@@ -48,7 +48,8 @@
           "match": { "type": "array", "items": { "type": "string" } },
           "layer": { "type": "string" },
           "kind": { "enum": ["internal", "external"] },
-          "doc": { "type": "string" }
+          "doc": { "type": "string" },
+          "subproject": { "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,39}$" }
         }
       }
     },
@@ -417,6 +418,22 @@
         }
       }
     },
-    "notes": { "type": "object", "additionalProperties": { "type": "string" } }
+    "notes": { "type": "object", "additionalProperties": { "type": "string" } },
+    "subprojects": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "kind": { "enum": ["server", "client", "library", "tool", "spec", "other"] },
+          "implements": { "type": "string" },
+          "uses": { "type": "array", "items": { "type": "string" } },
+          "doc": { "type": "string" },
+          "match": { "type": "array", "items": { "type": "string" } },
+          "languages": { "type": "array", "items": { "type": "string" } },
+          "components": { "type": "integer" }
+        }
+      }
+    }
   }
 }

@@ -491,7 +491,8 @@ def seed_layers(proposal: dict, model: dict, project_dir: Path | None) -> dict:
     except (GroupingError, OSError, ValueError):
         return proposal
     if layers:
-        proposal["layers"] = [{"name": x["name"], "components": x["components"]} for x in layers]
+        proposal["layers"] = [{"name": x["name"], "components": x["components"],
+                               **({"subproject": x["subproject"]} if x.get("subproject") else {})} for x in layers]
     return proposal
 
 
@@ -655,7 +656,8 @@ def infer_layers(model: dict) -> list:
     comps = {c: v or {} for c, v in (model.get("components") or {}).items() if (v or {}).get("kind") != "external"}
     if len(model.get("layers") or []) > 1 and any(v.get("layer") for v in comps.values()):
         return [{"name": layer.get("name", layer["id"]), "id": layer["id"],
-                 "components": sorted(c for c, v in comps.items() if v.get("layer") == layer["id"])}
+                 "components": sorted(c for c, v in comps.items() if v.get("layer") == layer["id"]),
+                 **({"subproject": layer["subproject"]} if layer.get("subproject") else {})}
                 for layer in model["layers"]]
     split = {c: re.split(r"[./]", c) for c in comps}
     # Descend while one name part holds most components: openzaak.* -> openzaak.components, openzaak.utils, ...

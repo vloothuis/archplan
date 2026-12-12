@@ -23,10 +23,13 @@ OPTIONS = {"type": "array", "items": {"type": "string"},
            "description": "With needs_decision: short choices the human can click, e.g. [\"Do it\", \"Not now\"]. "
                           "They can still answer in free text."}
 
+SCOPE = {"type": "string", "description": "a subproject id from status: only its components, and what names them "
+                                          "(see docs/subprojects.md). Omit for the whole repository."}
+
 TOOLS = [
     {"name": "status",
-     "description": "Overview of the archplan project: editor URL, model size, plan size, and threads waiting on "
-                    "you or on the human. Call it first.",
+     "description": "Overview of the archplan project: editor URL, model size, subprojects, plan size, and "
+                    "threads waiting on you or on the human. Call it first.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "list_threads",
      "description": "List comment threads between the human architect and you. Each has an anchor, "
@@ -68,7 +71,8 @@ TOOLS = [
      "description": "Search components and types in the target model by id, name or path; returns anchors.",
      "inputSchema": {"type": "object", "properties": {
          "query": {"type": "string"},
-         "kind": {"type": "string", "enum": ["any", "component", "type"], "default": "any"}}, "required": ["query"]}},
+         "kind": {"type": "string", "enum": ["any", "component", "type"], "default": "any"},
+         "scope": SCOPE}, "required": ["query"]}},
     {"name": "edit_target",
      "description": "Propose changes to the target architecture. This does not change the target: it saves the ops "
                     "as a pending suggestion. The human previews it in the editor and accepts all ops, some of them, "
@@ -130,7 +134,8 @@ TOOLS = [
                     "degree is together / the commits of the less active component.",
      "inputSchema": {"type": "object", "properties": {
          "since_days": {"type": "integer", "default": 365},
-         "limit": {"type": "integer", "default": 20, "maximum": 100}}}},
+         "limit": {"type": "integer", "default": 20, "maximum": 100},
+         "scope": SCOPE}}},
     {"name": "get_blast_radius",
      "description": "What each traced entry point reaches: the components its requests pass, its guards, the sinks "
                     "it reads or writes, its zones, its gaps (no guard on its traced requests, no test that shows "
@@ -181,6 +186,7 @@ TOOLS = [
          "ids": {"type": "array", "items": {"type": "string"}, "description": "only these finding ids, in any state"},
          "detail": {"type": "boolean", "default": False,
                     "description": "add rule, path, moves and resolved_when to each finding"},
+         "scope": SCOPE,
          "limit": {"type": "integer", "default": 30, "maximum": 200}}}},
     {"name": "label_finding",
      "description": "Put your judgment on a finding that a heuristic cannot settle alone, as a short label the "
@@ -323,6 +329,15 @@ class Agent:
         self.store = Store(p.dir)
         self.handovers = Handovers(p.dir)
 
+    def _scope(self, scope) -> set | None:
+        """The component ids of a subproject, or None for the whole repository."""
+        if not scope:
+            return None
+        if not isinstance(scope, str):
+            raise ValueError("scope must be a subproject id")
+        from .core.subprojects import in_scope
+        return in_scope(read_json(self.p.model_path) or {}, scope)
+
     def summary(self, th: dict, active: frozenset = frozenset()) -> dict:
         last = th["messages"][-1]
         out = {"id": th["id"], "anchor": th["anchor"], "label": th["label"], "status": th["status"],
@@ -345,6 +360,9 @@ class Agent:
         return {"project": p.name, "root": str(p.root),
                 "editor": srv["url"] if srv else "not running (run `archplan up`)",
                 "model": counts(model) if model else "none yet (call refresh_model)",
+                **({"subprojects": {k: {x: v.get(x) for x in ("name", "kind", "languages", "components")}
+                                    for k, v in model["subprojects"].items() if isinstance(v, dict)}}
+                   if model and isinstance(model.get("subprojects"), dict) and model["subprojects"] else {}),
                 "exclude": p.exclude.patterns,
                 "target": {"edited": bool(target), "violations": len(violations(target)) if target else 0},
                 "export_approved": p.trusted(),
@@ -391,8 +409,12 @@ class Agent:
     def get_item(self, anchor):
         return get_item(self.p, anchor)
 
-    def find(self, query, kind="any"):
-        return find_items(self.p, query, kind)
+    def find(self, query, kind="any", scope=None):
+        comps = self._scope(scope)
+        if comps is None:
+            return find_items(self.p, query, kind)
+        return [x for x in find_items(self.p, query, kind, limit=10_000)
+                if (x["anchor"][5:] if x["anchor"].startswith("comp:") else x.get("component")) in comps][:30]
 
     def edit_target(self, ops, note="", thread=None):
         return self._propose(ops, note, thread, "edit")
@@ -411,8 +433,13 @@ class Agent:
         from . import annotators
         return annotators.write(self.p, changes, apply=bool(apply))
 
-    def get_hotspots(self, since_days=365, limit=20):
-        return hotspots.summary(hotspots.hotspots(self.p, int(since_days)), min(int(limit), 100))
+    def get_hotspots(self, since_days=365, limit=20, scope=None):
+        comps = self._scope(scope)
+        res = hotspots.hotspots(self.p, int(since_days))
+        if comps is not None:
+            res = {**res, "components": {c: v for c, v in res["components"].items() if c in comps},
+                   "pairs": [x for x in res["pairs"] if x.get("a") in comps or x.get("b") in comps]}
+        return hotspots.summary(res, min(int(limit), 100))
 
     def get_blast_radius(self, files=None, diff=None, limit=20):
         from . import blast
@@ -469,8 +496,9 @@ class Agent:
                 "message": "The human confirms or rejects them in the editor's Data flow tab. Until then every "
                            "flow stays worst case."}
 
-    def get_findings(self, group=None, state="new", limit=30, ids=None, detail=False):
+    def get_findings(self, group=None, state="new", limit=30, ids=None, detail=False, scope=None):
         from .findings import Findings, compact
+        comps = self._scope(scope)
         lst = Findings(self.p).listing(self.store)
         ids = [ids] if isinstance(ids, str) else [i for i in ids or [] if isinstance(i, str)]
         if ids:
@@ -479,8 +507,15 @@ class Agent:
         else:
             fs = [f for f in lst["findings"]
                   if (state == "all" or f["state"] == state) and (not group or f["group"] == group)]
+        outside = 0
+        if comps is not None:
+            # A finding without components (a repository-wide one) shows in every scope.
+            keep = [f for f in fs if not f.get("components") or comps & set(f["components"])]
+            outside, fs = len(fs) - len(keep), keep
         out = {"counts": lst["counts"], "missing": lst["missing"], "shown": min(len(fs), int(limit)), "of": len(fs),
                "findings": [compact(f, bool(detail)) for f in fs[:min(int(limit), 200)]]}
+        if comps is not None:
+            out["outside_scope"] = outside
         gone = sorted(set(ids) - {f["id"] for f in fs})
         if gone:
             out["not_found"] = gone  # no longer reported: fixed, or the id is wrong

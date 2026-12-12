@@ -1004,6 +1004,37 @@ component per folder. To choose the grouping yourself, list components under
   The layers go into the model and replace the inferred ones when
   `archplan profile infer` proposes a profile; a locked profile keeps its own.
 
+### Subprojects
+
+A repository can hold several projects, such as a server and a client in
+different languages and the spec they share. List them under `subprojects`
+in `.archplan/config.json`:
+
+```json
+"subprojects": {
+  "spec":   {"kind": "spec", "match": ["spec/**"]},
+  "server": {"name": "Go server", "kind": "server", "match": ["go/server/**"], "uses": ["domain"]},
+  "domain": {"kind": "library", "match": ["go/domain/**"]},
+  "web":    {"name": "Web client", "kind": "client", "match": ["ts/**"], "implements": "spec"}
+}
+```
+
+- A component goes to the subproject whose `match` covers most of its
+  files. An export entry with a `prefix` makes a subproject of that name
+  for its components, so several exporters need no extra configuration.
+- `kind` is `server`, `client`, `library`, `tool`, `spec` or `other`.
+- `uses` lists the subprojects this one may import. Other imports between
+  subprojects are findings (`boundaries.subproject_crossing`).
+- A layer with `"subproject": "<id>"` only takes components of that
+  subproject, so each subproject can have its own layers.
+- The editor's Overview shows one box per subproject; double-click one, or
+  pick it in the selector next to Focus, to see only that subproject.
+  The agent tools `find`, `get_findings` and `get_hotspots` take a `scope`
+  with the same effect. CI and the ratchet always cover the whole
+  repository.
+
+The design is in [docs/subprojects.md](docs/subprojects.md).
+
 These exporters are entries in a registry,
 [`src/archplan/contrib/exporters`](src/archplan/contrib/exporters).
 `archplan exporters` shows which ones match and which are installed. Any

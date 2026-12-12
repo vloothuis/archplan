@@ -24,6 +24,9 @@ class Report:
         self.warnings.append(msg)
 
 
+from .core.subprojects import ID as SUBPROJECT_ID  # noqa: E402
+
+
 def bad_path(p, root: Path | None) -> str | None:
     """Why a model path is not allowed, or None."""
     if not isinstance(p, str) or not p:
@@ -53,7 +56,7 @@ def check(m, root: Path | None = None) -> dict:
     sections = {"source": dict, "layers": list, "components": dict, "dependencies": list, "files": dict,
                 "policy": dict, "types": dict, "sequences": dict, "vocabulary": dict, "notes": dict,
                 "signatures": list, "literals": list, "enums": list, "routes": list,
-                "schema": dict, "declarations": list}
+                "schema": dict, "declarations": list, "subprojects": dict}
     for k, t in sections.items():
         if k in m and m[k] is not None and not isinstance(m[k], t):
             r.err(f"{k} must be {'an object' if t is dict else 'a list'}")
@@ -82,6 +85,9 @@ def check(m, root: Path | None = None) -> dict:
             r.err(f"component {cid}: kind must be internal or external")
         if c.get("layer") is not None and c["layer"] not in layer_ids:
             r.err(f"component {cid}: unknown layer {c['layer']!r}")
+        if c.get("subproject") is not None and not (isinstance(c["subproject"], str)
+                                                     and SUBPROJECT_ID.fullmatch(c["subproject"])):
+            r.err(f"component {cid}: subproject must be 1 to 40 letters, digits, '_', '.' or '-'")
         if c.get("kind") != "external":
             if c.get("path") is not None:
                 paths.append((f"component {cid} path", c["path"]))

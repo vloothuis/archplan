@@ -123,7 +123,8 @@ def find_items(p: Project, query: str, kind: str = "any", limit: int = 30) -> li
     if kind in ("any", "component"):
         for cid, c in m.get("components", {}).items():
             if q in cid.lower() or q in (c.get("name") or "").lower() or q in (c.get("path") or "").lower():
-                out.append({"anchor": "comp:" + cid, "name": c.get("name", cid), "path": c.get("path"), "layer": c.get("layer")})
+                out.append({"anchor": "comp:" + cid, "name": c.get("name", cid), "path": c.get("path"), "layer": c.get("layer"),
+                            **({"subproject": c["subproject"]} if c.get("subproject") else {})})
     if kind in ("any", "type"):
         for tid, t in m.get("types", {}).items():
             if q in tid.lower():
