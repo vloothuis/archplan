@@ -19,7 +19,7 @@
   --warn:#422006;--warn-ink:#fcd34d;--warn-line:#a16207;--quote:#292524;--agent:#a78bfa;--agent-bg:#2e1065;--agent-ink:#c4b5fd;--human:#38bdf8;--glass:rgba(17,24,39,.92);
   --addbg:#052e16;--add-ink:#86efac;--add-line:#166534;--rembg:#450a0a;--rem-ink:#fca5a5;color-scheme:dark}
 /* The diagram keeps its light palette and is inverted, so layer and diff colours keep their hue. */
-:root[data-theme=dark] #cy,:root[data-theme=dark] #seq,:root[data-theme=dark] #roles svg,:root[data-theme=dark] #legend i,:root[data-theme=dark] #ovLegend i,:root[data-theme=dark] .snap svg,:root[data-theme=dark] #ovLegend .ramp,:root[data-theme=dark] #ovLegend svg{filter:invert(.92) hue-rotate(180deg)}
+:root[data-theme=dark] #cy,:root[data-theme=dark] #seq,:root[data-theme=dark] #roles svg,:root[data-theme=dark] #legend i,:root[data-theme=dark] #ovLegend i,:root[data-theme=dark] .snap svg,:root[data-theme=dark] #ovLegend .ramp,:root[data-theme=dark] #ovLegend svg,:root[data-theme=dark] img.stk{filter:invert(.92) hue-rotate(180deg)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;color:var(--ink);background:var(--bg)}
 code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
@@ -178,6 +178,20 @@ pre.raw{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
 #ovLegend[hidden]{display:none}
 #ovLegend .ramp{height:8px;border-radius:4px;margin:5px 0 2px}
 #canvasBar{position:absolute;left:10px;bottom:10px;display:flex;gap:1px;padding:2px;background:var(--glass);border:1px solid var(--line);border-radius:9px;z-index:6;align-items:center;box-shadow:0 2px 8px rgba(15,23,42,.08)}
+#player{position:absolute;left:50%;top:10px;transform:translateX(-50%);width:max-content;max-width:min(760px,calc(100% - 40px));background:var(--glass);border:1px solid var(--line);border-radius:9px;padding:5px 10px 7px;font-size:12.5px;z-index:6;box-shadow:0 2px 8px rgba(15,23,42,.08)}
+#player[hidden]{display:none}
+#player .prow{display:flex;align-items:center;gap:1px}
+#player input[type=range]{flex:1;min-width:90px;margin:0 6px}
+#player .pcnt{font-variant-numeric:tabular-nums;min-width:52px;text-align:right;color:var(--mute);margin-right:4px}
+#player .pstep{margin-top:3px;line-height:1.55}
+#player .pmark{display:inline-flex;align-items:center;gap:3px;margin-left:10px;font-size:12px;white-space:nowrap}
+#player .preq{font-size:12px}
+#player .pchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.vchip{border:1.5px solid var(--line);background:transparent;border-radius:12px;padding:1px 8px;font:inherit;font-size:12px;cursor:pointer;color:var(--ink);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vchip.on{background:var(--line);font-weight:600}
+.vchip.ghost{border-style:dashed;color:var(--mute)}
+img.stk{vertical-align:-2px}
+.stkl li{align-items:flex-start}
 .tsep{width:1px;align-self:stretch;margin:3px 2px;background:var(--line)}
 .tb{border:0;background:none;padding:3px 8px;min-width:28px;border-radius:6px;cursor:pointer;font:inherit;color:var(--ink);white-space:nowrap}
 .tb:hover{background:var(--soft)}.tb:disabled{opacity:.35;cursor:default;background:none}.tb.on{background:var(--sel);color:var(--sel-ink)}
@@ -322,6 +336,11 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
   <p>When the agent proposes a change to the target, it arrives as a <b>suggestion</b>. Its card lists each change. Untick the ones you do not want, then accept or reject. The card says how the plan would grow or shrink. <i>With suggestion</i> in the mode switch shows the change in the diagram, with new items dashed green. A change the agent makes directly shows in <i>Diff</i>, and Undo reverts it. After the agent changes the code, the model reloads and the plan shrinks.</p>
   <h3>Overlays</h3>
   <p>Pick an overlay in <i>Display</i>. <i>Change frequency</i> colours each component by the number of commits that touched it in the last year. <i>Co-change</i> draws a purple dashed line between components that often change in the same commit. A thick line means there is no dependency between them: hidden coupling. <i>Fan-in</i> and <i>fan-out</i> colour components by how many others use them, or how many they use. The first two need git. Overlays work in the Components view.</p>
+  <h3>Playing a sequence</h3>
+  <p>In <i>Sequences</i>, or in <i>Components</i> with a sequence chosen under <i>Display</i>, a player shows at the top. Step through the calls, or press play. On the map, the caller has a green border and the callee a blue double border; components the sequence has not reached yet are faded. <i>On map</i> and <i>As sequence</i> switch between the two views at the same step.</p>
+  <p>Sequences are grouped by the entry point they run. When the project declares guards, each traced request gets a verdict: <b>✓ allowed</b> (it passed the guard its entry point needs), <b>✕ refused</b>, <b>⚠ no guard</b>, <b>↩ turned away</b> before a sink, <b>○ guards off</b>. The chips under the player switch between the variants of one entry point. A dashed chip marks a variant no test shows, such as a refusal.</p>
+  <h3>Concern stickers</h3>
+  <p>Small shapes on a component show the security concerns declared in its code: ▶ entry point, shield guard, ▼ sink, ◆ validates input, hexagon interprets input, ● outside input. Each has its own shape and colour. The legend names them; the component's panel lists the functions. Turn them off under <i>Display</i>.</p>
   <h3>Architecture</h3>
   <p>When the project has an architecture profile, the left column has an <i>Architecture</i> tab. The profile says what a unit is (for example a system or a Django app), which roles its files have (recognised by file name patterns), the rules between roles and the layers. archplan proposes a profile from the code. Edit it, then lock it in. After that, every export is checked against it. Click a rule to see where it breaks.</p>
   <p>The <i>Roles</i> view shows one unit with its files in lanes per role. A dashed box is a role the unit lacks. A red dashed line is a rule break. <i>Compare with</i> shows a second unit below it. Double-click a unit in the Components view to open it here. The <i>Conformance</i> overlay colours each unit by how well it follows the profile.</p>
@@ -343,6 +362,8 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
     <tr><td><kbd>Esc</kbd></td><td>Deselect and go back to the plan</td></tr>
     <tr><td><kbd>@</kbd> in a comment</td><td>Link a component, type or task</td></tr>
     <tr><td><kbd>⌘Enter</kbd> in a comment</td><td>Send it</td></tr>
+    <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>Step back or forward through a sequence</td></tr>
+    <tr><td><kbd>p</kbd></td><td>Play or pause a sequence</td></tr>
     <tr><td><kbd>?</kbd></td><td>This help</td></tr>
   </table>
   <p class="mute">Everything is saved in <code>.archplan/</code> in the repository. Commit it to share the plan and the threads.</p>
@@ -378,6 +399,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
           <div class="mh">Show</div>
           <label class="opt" id="leafOpt" title="Hide leaves: boxes with at most one incoming line and no outgoing ones, repeated until none are left. Changed, selected and focused boxes stay."><input type="checkbox" class="tg" id="leafChk">Hide leaves<span class="mute" id="leafN"></span></label>
           <label class="opt" id="extOpt" title="Show third-party components"><input type="checkbox" class="tg" id="extChk">External libraries</label>
+          <label class="opt" id="stkOpt" title="Stickers on each component for the security concerns declared in its code: entry points, guards, sinks, validators, interpreters and outside input"><input type="checkbox" class="tg" id="stkChk">Concern stickers</label>
           <div id="seqFilterBox"><div class="mh">Only what a sequence touches</div><select id="seqFilter" title="Show only the components and types a sequence touches"></select></div>
           <div id="glossBox"><div class="mh">Glossary layout</div><select id="glossMode" title="Glossary layout"><option value="map">Map</option><option value="leaks">Map: leaks only</option><option value="table">Table</option></select></div>
           <div id="ovBox"><div class="mh">Overlay</div><div id="ovMenu"></div></div>
@@ -391,6 +413,7 @@ ul.breaks{margin:4px 0 8px;padding-left:18px;font-size:13px;max-height:260px;ove
       <div id="gloss"></div>
       <div id="legend"></div>
       <div id="ovLegend" hidden></div>
+      <div id="player" hidden></div>
       <div id="needFocus"><div></div></div>
       <div id="emptyMsg" hidden><div></div></div>
       <div id="handle" title="Drag to connect"></div>
@@ -679,7 +702,7 @@ async function pollThreads() {
       pollKey = d.key;
       if (d.build && d.build !== known.build) codeUpdated(d.build);
       if (d.version !== threadsVer) { const was = markers(); threadsVer = d.version; threads = d.threads; onThreads(markers() !== was); }
-      if (d.model_etag && d.model_etag !== known.modelEtag) { known.modelEtag = d.model_etag; await reloadAsIs(); }
+      if (d.model_etag && d.model_etag !== known.modelEtag) { known.modelEtag = d.model_etag; await reloadAsIs(); loadScenarios(); }
       if (d.target_rev > known.targetRev) { known.targetRev = d.target_rev; await reloadTarget(d.target_by); refreshPreviews(); }
       if (d.suggestions_version !== known.sugVer) { known.sugVer = d.suggestions_version; loadSuggestions(); if (AUTO.ok) loadAuto(); }
       if ((d.suggest_version ?? d.suggest_etag) !== known.autoVer) { known.autoVer = d.suggest_version ?? d.suggest_etag; if (AUTO.ok !== false) loadAuto(); }
@@ -1687,8 +1710,10 @@ const cy = cytoscape({
     {selector: 'node.typ[kind="interface"]', style: {'background-color': '#f5f3ff'}},
     {selector: 'node.par', style: {'shape': 'round-rectangle', 'label': 'data(label)', 'text-valign': 'top', 'text-halign': 'center', 'font-weight': 600, 'font-size': 13,
       'padding': 16, 'background-color': '#f8fafc', 'border-color': '#cbd5e1', 'border-width': 1, 'color': '#334155', 'text-margin-y': -4}},
-    {selector: 'node.cmp', style: {'shape': 'round-rectangle', 'width': 184, 'height': 62, 'border-width': 1.5, 'border-color': '#334155', 'font-size': 13, 'line-height': 1.35}},
-    {selector: 'node.cmp.leaky', style: {'height': 80}},
+    {selector: 'node.cmp', style: {'shape': 'round-rectangle', 'width': 184, 'height': n => n.data('h') || 62, 'border-width': 1.5, 'border-color': '#334155', 'font-size': 13, 'line-height': 1.35}},
+    {selector: 'node.cmp.stk', style: {'background-image': n => n.data('stk').map(k => STK_URI[k]), 'background-width': n => n.data('stk').map(() => STK_SZ),
+      'background-height': n => n.data('stk').map(() => STK_SZ), 'background-position-x': n => stkX(n), 'background-position-y': n => n.data('stk').map(() => n.data('h') - STK_SZ - 6),
+      'background-fit': n => n.data('stk').map(() => 'none'), 'background-clip': n => n.data('stk').map(() => 'none'), 'background-image-containment': n => n.data('stk').map(() => 'over'), 'text-margin-y': -9}},
     {selector: 'node.cmp, node.par', style: {'background-color': 'data(bg)'}},
     {selector: 'node.par', style: {'background-opacity': 0.45}},
     {selector: 'node.ctx', style: {'opacity': 0.45}},
@@ -1728,6 +1753,11 @@ const cy = cytoscape({
     {selector: 'edge.sugg.removed', style: {'line-color': '#dc2626', 'target-arrow-color': '#dc2626'}},
     {selector: '.hl', style: {'overlay-color': '#7c3aed', 'overlay-opacity': 0.25, 'overlay-padding': 9}},
     {selector: 'node.fhi', style: {'border-color': '#dc2626', 'border-width': 3}},
+    {selector: 'node.pl-later', style: {'opacity': 0.3}},
+    {selector: 'node.pl-from', style: {'border-color': '#009E73', 'border-width': 4, 'border-style': 'solid', 'opacity': 1}},
+    {selector: 'node.pl-to', style: {'border-color': '#0072B2', 'border-width': 7, 'border-style': 'double', 'opacity': 1}},
+    {selector: 'edge.pl-edge', style: {'line-color': '#0072B2', 'target-arrow-color': '#0072B2', 'width': 5, 'line-style': 'solid', 'opacity': 1, 'z-index': 20}},
+    {selector: 'edge.pl-deny', style: {'line-color': '#D55E00', 'target-arrow-color': '#D55E00', 'line-style': 'dashed'}},
     {selector: 'edge.fhi', style: {'line-color': '#dc2626', 'target-arrow-color': '#dc2626', 'source-arrow-color': '#dc2626', 'width': 3.5, 'opacity': 1}},
   ],
 });
@@ -1796,8 +1826,8 @@ function compEls() {
     const c = viewComp(id);
     const sub = c.kind === 'external' ? 'external' : `${layerName(M, c.layer) || 'no layer'} · ${ntypes[id] || 0} types`;
     const lk = nleak[id] ? `\n⚑ ${nleak[id]} leak${nleak[id] > 1 ? 's' : ''}` : '';
-    els.push({group: 'nodes', data: {id: 'c:' + id, label: `${mark('comp:' + id)}${c.name}\n${c.path}\n${sub}${lk}`, sk: 'comp', sid: id, bg: layerColor(c.layer)},
-      classes: 'cmp ' + (mode === 'diff' ? (D.comp[id] || '') : '') + (vis.ctx.has(id) ? ' ctx' : '') + (c.kind === 'external' ? ' ext' : '') + (lk ? ' leaky' : '')});
+    els.push({group: 'nodes', data: {id: 'c:' + id, label: `${mark('comp:' + id)}${c.name}\n${c.path}\n${sub}${lk}`, sk: 'comp', sid: id, bg: layerColor(c.layer), stk: stkOf(id), h: 62 + (lk ? 18 : 0) + (stkOf(id).length ? 18 : 0)},
+      classes: 'cmp ' + (mode === 'diff' ? (D.comp[id] || '') : '') + (vis.ctx.has(id) ? ' ctx' : '') + (c.kind === 'external' ? ' ext' : '') + (lk ? ' leaky' : '') + (stkOf(id).length ? ' stk' : '')});
   }
   const live = compEdges(M);
   const sparse = compEls.sparse = !focus.size && !seqFilter && vis.ids.size > BIG_COMPS;
@@ -2131,6 +2161,8 @@ document.addEventListener('keydown', ev => {
   if (ev.target.closest?.('input, textarea, select')) return;
   if (ev.key === 'Escape') { closePop(); acHide(); sel = null; multi = []; page = homePage(); render(); return; }
   if (ev.metaKey || ev.ctrlKey || ev.altKey) { if (ev.key === 'z') { ev.preventDefault(); $('undoBtn').click(); } return; }
+  if (plOn() && (ev.key === ',' || ev.key === '.')) { plStop(); return plGo(PL.i + (ev.key === '.' ? 1 : -1)); }
+  if (plOn() && (ev.key === 'p' || ev.key === 'P')) return plPlay();
   const V = {1: 'components', 2: 'types', 3: 'seq', 4: 'glossary'}[ev.key];
   if (V) { view = V; if (sel?.kind === 'msg' !== (V === 'seq')) sel = null; return render(); }
   if (ev.key === 'l' || ev.key === 'L') return setLeaves(!hideLeaves);
@@ -2207,7 +2239,7 @@ function glossEls() {
   $('split').addEventListener('dblclick', () => { localStorage.removeItem('archplan.sideWidth'); side.style.width = ''; cy.resize(); if (view === 'seq') renderSeq(); });
 }
 // The diagram, with the overlay and, in "With suggestion" mode, the suggested target.
-function renderCy(forceLayout) { withSugg(() => { renderCy0(forceLayout); applyOverlay(); }); markSugg(); renderOverlayUI(); renderCanvasBar(); }
+function renderCy(forceLayout) { withSugg(() => { renderCy0(forceLayout); applyOverlay(); }); markSugg(); renderOverlayUI(); renderCanvasBar(); plApply(); }
 function renderCy0(forceLayout) {
   cy.resize();
   hideHandle(); handleNode = null;
@@ -2321,6 +2353,10 @@ function renderSeq0() {
   const SQ = M.sequences[curSeq] || toBe.sequences[curSeq];
   seqDims = {W, H};
   if (seqVP.seq !== curSeq) Object.assign(seqVP, {seq: curSeq, z: 1, x: 0, y: 0});
+  // Keep the player's step in view.
+  let plRow = -1;
+  if (plOn()) for (let i = 0, k = PL.i; i < msgs.length; i++) if (msgs[i].st !== 'removed' && k-- === 0) { plRow = i; break; }
+  if (plRow >= 0) { const vh = $('seq').clientHeight, sy = (y0 + plRow * rowH) * seqVP.z + seqVP.y; if (vh && (sy < 80 || sy > vh - 60)) seqVP.y = vh / 3 - (y0 + plRow * rowH) * seqVP.z; }
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" style="font-family:-apple-system,Inter,sans-serif;display:block"><defs>`;
   for (const [k, c] of Object.entries(COL)) {
     const n = k || 'base';
@@ -2368,8 +2404,10 @@ function renderSeq0() {
     const isSel = (sel?.kind === 'msg' && sel.id === m.id) || multi.includes(`msg:${curSeq}:${m.id}`);
     const num = m.st === 'removed' ? '·' : ++n;
     const note = openOn(`msg:${curSeq}:${m.id}`) ? ' 💬' : '';
-    s += `<g data-mid="${m.id}" style="cursor:${m.st === 'removed' ? 'pointer' : 'ns-resize'}" opacity="${m.st === 'removed' ? .55 : 1}">`;
+    const later = plRow >= 0 && i > plRow;
+    s += `<g data-mid="${m.id}" style="cursor:${m.st === 'removed' ? 'pointer' : 'ns-resize'}" opacity="${m.st === 'removed' ? .55 : later ? .35 : 1}">`;
     const lx = Math.min(x1, x2), rx = Math.max(x1, x2);
+    if (i === plRow) s += `<rect x="${Math.min(lx, 16) - 4}" y="${y - 26}" width="${W - Math.min(lx, 16)}" height="38" rx="6" fill="rgba(0,114,178,.13)" stroke="#0072B2" stroke-width="1.5"/>`;
     s += `<rect x="${lx - 12}" y="${y - 24}" width="${Math.max(rx - lx, 60) + 24}" height="34" rx="6" fill="${isSel ? 'rgba(37,99,235,.12)' : 'transparent'}"/>`;
     if (x1 === x2) {
       s += `<path d="M${x1},${y - 6} h40 v18 h-38" fill="none" stroke="${c}" stroke-width="1.6" ${m.async ? 'stroke-dasharray="6 4"' : ''} marker-end="url(#${mk})"/>`;
@@ -2714,6 +2752,7 @@ function inspector() {
       ${compMetrics(m, sel.id, out, inn)}
       <div class="row"><button class="btn" data-act="comp.focus">Focus</button><button class="btn" data-act="comp.types">Show types</button>${cycleOf(mode === 'asis' ? asIs : toBe, sel.id).length ? `<button class="btn" data-act="comp.cycle" title="Select the components and dependencies of the import cycle">Select cycle (${cycleOf(mode === 'asis' ? asIs : toBe, sel.id).length})</button>` : ''}</div>
       ${unitBox(sel.id)}
+      ${concernsHTML(sel.id)}
       <h4>Types</h4>${(() => { const ts = Object.entries(m.types).filter(([, t]) => t.comp === sel.id); return `<ul class="members">${ts.slice(0, 40).map(([k, t]) => `<li><span><span class="kind">${t.kind}</span> ${esc(t.name)}</span></li>`).join('') || '<li class="mute">none</li>'}${ts.length > 40 ? `<li class="mute">… ${ts.length - 40} more</li>` : ''}</ul>`; })()}
       <h4>Depends on</h4><p>${out.map(e => esc(cname(m, e.to)) + ` <span class="mute">(${edgeCount(e)})</span>`).join(', ') || '<span class="mute">nothing</span>'}</p>
       <h4>Used by</h4><p>${inn.map(e => esc(cname(m, e.from)) + ` <span class="mute">(${edgeCount(e)})</span>`).join(', ') || '<span class="mute">nothing</span>'}</p>
@@ -4098,7 +4137,7 @@ function legend() {
   const d = mode === 'diff' ? `<span><i style="background:#16a34a"></i>added</span><span><i style="background:#d97706"></i>changed</span><span><i style="background:#dc2626"></i>removed</span>${view === 'seq' ? '<span><i style="background:#7c3aed"></i>moved</span>' : ''}` : '';
   const layers = () => [...toBe.layers.map(l => `<span><i style="background:${layerColor(l.id)}"></i>${esc(l.name)}</span>`), `<span><i style="background:${layerColor('')}"></i>no layer</span>`].join('');
   const v = view === 'types' ? '<span>◆→ has (field)</span><span>- -▷ implements</span><span>··› uses</span><span>~ / + / − member diff</span><span>faded = context outside the focus</span>'
-    : view === 'components' ? layers() + '<span style="color:#dc2626">⊘ not allowed by policy</span><span>edge label = importing files or type references</span>'
+    : view === 'components' ? layers() + '<span style="color:#dc2626">⊘ not allowed by policy</span><span>edge label = importing files or type references</span>' + stkLegend()
       + (!focus.size && Object.keys(toBe.components).length > BIG_COMPS ? '<span><b>Large model:</b> only changed, violating and selected edges are drawn. Double-click a component to focus it.</span>' : '')
     : view === 'roles' ? '<span>lane = role, box = file</span><span>dashed box = role missing in this unit</span><span style="color:#dc2626">╍▶ rule break</span><span style="color:#dc2626">╍ → name: break to another unit</span>'
     : view === 'glossary' ? '<span>box = owner component</span><span>tag = concept (grey: vendor)</span><span>→ n× = term occurrences</span><span>··› declared uses / avoid</span><span style="color:#dc2626">⚑ red = leak</span>'
@@ -4134,7 +4173,7 @@ function renderFocus() {
 $('focusIn').addEventListener('change', e => { const v = e.target.value.trim(); e.target.value = ''; if (v) setFocus([v], true); });
 $('chips').addEventListener('click', e => { const b = e.target.closest('[data-unfocus]'); if (!b) return; if (b.dataset.unfocus === '*') focus.clear(); else focus.delete(b.dataset.unfocus); setFocus([...focus]); });
 $('glossMode').addEventListener('change', e => { glossMode = e.target.value; positions.glossary = {}; delete viewports.glossary; render(true); });
-$('seqFilter').addEventListener('change', e => { seqFilter = e.target.value; viewports = {}; positions = {components: {}, types: {}, glossary: {}}; sel = null; render(true); });
+$('seqFilter').addEventListener('change', e => { seqFilter = e.target.value; e.target.blur(); viewports = {}; positions = {components: {}, types: {}, glossary: {}}; sel = null; render(true); });
 $('extChk').addEventListener('change', e => { showExternal = e.target.checked; positions.components = {}; render(true); });
 $('leafChk').addEventListener('change', e => { hideLeaves = e.target.checked; localStorage.setItem('archplan.hideLeaves', hideLeaves ? '1' : '0'); positions.components = {}; positions.types = {}; render(true); });
 cy.on('dbltap', 'node.cmp, node.par', e => { const u = !e.originalEvent?.shiftKey && unitOfComp(e.target.data('sid')); if (u) return showUnit(u.id); setFocus([e.target.data('sid')], e.originalEvent?.shiftKey); });
@@ -4687,6 +4726,179 @@ function setOverlay(o) {
   render();
 }
 
+// ---------- scenarios: playback, verdicts per request and concern stickers ----------
+// GET /api/scenarios judges the as-is model's traced requests by the security
+// detectors' rules and lists each component's declared concerns. Without a
+// server, sequences are grouped by their entry only, with no verdicts.
+let SCN = null, showStk = localStorage.getItem('archplan.stickers') !== '0';
+async function loadScenarios() {
+  if (!collab) { SCN = null; return; }
+  try { SCN = await api('GET', '/api/scenarios'); } catch { SCN = null; }
+  if (D) render();
+}
+// glyph, colour, words; a glyph and a word, so colour is never the only cue
+const VERD = {allowed: ['✓', '#009E73', 'allowed'], refused: ['✕', '#D55E00', 'refused'], unguarded: ['⚠', '#B45309', 'no guard'],
+  'turned away': ['↩', '#0072B2', 'turned away before a sink'], off: ['○', '#64748b', 'guards off'], exempt: ['–', '#64748b', 'no auth needed'],
+  failed: ['✗', '#64748b', 'test failed'], plain: ['', '#64748b', 'no guards declared']};
+const vGlyph = v => VERD[v]?.[0] || '';
+// Sticker shapes: one fixed SVG per kind. No model text goes into them.
+const STK = {
+  entry: ['Entry point', '#0072B2', '<polygon points="3,1.5 12.5,7 3,12.5"/>'],
+  guard: ['Guard', '#009E73', '<path d="M7 1L12.5 3V7C12.5 10 10 12 7 13C4 12 1.5 10 1.5 7V3Z"/>'],
+  sink: ['Sink', '#D55E00', '<polygon points="1.5,2.5 12.5,2.5 7,12.5"/>'],
+  validates: ['Validates input', '#F0E442', '<polygon points="7,1 13,7 7,13 1,7"/>'],
+  interprets: ['Interprets input', '#CC79A7', '<polygon points="4,1.8 10,1.8 13,7 10,12.2 4,12.2 1,7"/>'],
+  source: ['Outside input', '#56B4E9', '<circle cx="7" cy="7" r="5.5"/>'],
+};
+const STK_URI = Object.fromEntries(Object.entries(STK).map(([k, [, c, s]]) => [k, 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 14 14"><g fill="${c}" stroke="#1f2937" stroke-width="1.1" stroke-linejoin="round">${s}</g></svg>`)]));
+const stkImg = (k, n = 12) => STK[k] ? `<img class="stk" src="${STK_URI[k]}" width="${n}" height="${n}" alt="${esc(STK[k][0])}">` : '';
+const stkOf = id => showStk && SCN?.concerns?.[id] ? SCN.concerns[id].map(c => c.kind).filter(k => STK[k]) : [];
+const STK_SZ = 14, STK_GAP = 4, CMP_W = 184;
+const stkX = n => { const k = n.data('stk'), w = k.length * (STK_SZ + STK_GAP) - STK_GAP; return k.map((_, i) => (CMP_W - w) / 2 + i * (STK_SZ + STK_GAP)); };
+function concernsHTML(id) {
+  const cs = SCN?.concerns?.[id];
+  if (!cs?.length) return '';
+  const it = x => `${esc(x.name)}${x.value != null && x.value !== true ? ` <span class="mute">${esc(String(x.value))}</span>` : ''}${x.file ? ` <span class="mute mono">${esc(x.file)}${x.line ? ':' + x.line : ''}</span>` : ''}`;
+  return `<h4>Concerns</h4><ul class="members stkl">${cs.filter(c => STK[c.kind]).map(c => `<li><span>${stkImg(c.kind)} <b>${esc(STK[c.kind][0])}</b>${c.values.length ? ` <span class="mute">${esc(c.values.join(', '))}</span>` : ''}<br>${c.items.slice(0, 8).map(it).join('<br>')}${c.items.length > 8 ? `<br><span class="mute">${c.items.length - 8} more</span>` : ''}</span></li>`).join('')}</ul>`;
+}
+// The requests of a sequence: from the server, or one request for its entry.
+function seqRequests(sid) {
+  const r = SCN?.sequences?.[sid]?.requests;
+  if (r?.length && asIs.sequences[sid]) return r;
+  const q = toBe.sequences[sid] || asIs.sequences[sid];
+  return [{entry: q?.entry || '', verdict: null, first: 0, last: Infinity}];
+}
+const entryName = e => SCN?.entries?.[e]?.name || (e ? String(e).split(/[/.:#]/).filter(Boolean).pop() : 'Other sequences');
+// Sequences grouped by the entry points they run: [[entry, [sid]]]
+function seqGroups() {
+  const g = new Map();
+  for (const sid of Object.keys(toBe.sequences))
+    for (const r of seqRequests(sid)) { const l = g.get(r.entry) || []; if (!l.includes(sid)) l.push(sid); g.set(r.entry, l); }
+  return [...g].sort(([a], [b]) => !a - !b || entryName(a).localeCompare(entryName(b)));
+}
+function seqOptions(cur) {
+  const groups = seqGroups();
+  const o = (sid, e) => { const q = toBe.sequences[sid], r = seqRequests(sid).find(x => x.entry === e), g = r?.verdict ? vGlyph(r.verdict) + ' ' : '';
+    return `<option value="${esc(sid)}"${sid === cur ? ' selected' : ''}>${esc(g + (q.title || sid))}</option>`; };
+  if (groups.length < 2 && !SCN) return opts(Object.entries(toBe.sequences).map(([k, q]) => [k, q.title || k]), cur);
+  // A sequence that runs several entry points is listed under each; select the first copy only.
+  let picked = false;
+  return groups.map(([e, sids]) => `<optgroup label="${esc(entryName(e))}">${sids.map(sid => { const h = o(sid, e); if (sid !== cur) return h; if (picked) return h.replace(' selected', ''); picked = true; return h; }).join('')}</optgroup>`).join('');
+}
+
+// Playback: the player steps through curSeq. In the Components view it marks
+// the caller, the callee and the line between them; in the Sequences view it
+// marks the row. A step only toggles classes; renders reapply it.
+const PL = {seq: '', i: 0, timer: null, n: 0};
+const plOn = () => !!curSeq && (view === 'seq' || (view === 'components' && !!seqFilter)) && !!(toBe.sequences[curSeq] || asIs.sequences[curSeq]);
+const plMsgs = () => seqData().msgs.filter(m => m.st !== 'removed');
+const partComp = (M, p) => M.components[p] ? p : M.types[p] ? M.types[p].comp : null;
+// Marks of a played message: only when it is the same call as in the as-is copy.
+function plMarks(msgs) {
+  const S = SCN?.sequences?.[curSeq], A = asIs.sequences[curSeq]?.messages || [];
+  if (!S) return msgs.map(() => []);
+  const key = m => [m.id, m.from, m.to, m.label].join('\u0000'), at = new Map();
+  A.forEach((m, i) => { const k = key(m); at.set(k, [...(at.get(k) || []), i]); });
+  return msgs.map(m => { const l = at.get(key(m)); const i = l?.shift(); return i == null ? [] : S.marks[String(i)] || []; });
+}
+// The request a step belongs to, by its position in the as-is copy.
+function plRequest(msgs) {
+  const rs = seqRequests(curSeq), A = asIs.sequences[curSeq]?.messages || [], m = msgs[PL.i];
+  const i = m ? A.findIndex(x => x.id === m.id && x.from === m.from && x.to === m.to && x.label === m.label) : -1;
+  return rs.find(r => i >= r.first && i <= r.last) || (i < 0 ? null : rs[0]);
+}
+function plStop() { clearInterval(PL.timer); PL.timer = null; }
+function plGo(i) {
+  const n = plMsgs().length;
+  PL.i = Math.max(0, Math.min(n - 1, i));
+  if (PL.i >= n - 1) plStop();
+  plShow();
+}
+function plPlay() {
+  if (PL.timer) return plStop(), plBar();
+  if (PL.i >= plMsgs().length - 1) PL.i = 0;
+  PL.timer = setInterval(() => plGo(PL.i + 1), 1000);
+  plShow();
+}
+// Redraw what a step changes: classes on the map, or the sequence's rows.
+function plShow() { if (view === 'seq') renderSeq(); else plApply(); plBar(); }
+function plSync() {
+  if (view === 'components' && seqFilter && toBe.sequences[seqFilter]) curSeq = seqFilter;
+  if (PL.seq !== curSeq) { PL.seq = curSeq; PL.i = 0; plStop(); }
+  PL.n = plOn() ? plMsgs().length : 0;
+  if (PL.i >= PL.n) PL.i = Math.max(0, PL.n - 1);
+  if (!plOn()) plStop();
+}
+function plApply() {
+  cy.elements().removeClass('pl-from pl-to pl-edge pl-deny pl-later');
+  if (!plOn() || view !== 'components') return;
+  const M = mode === 'asis' ? asIs : toBe, msgs = plMsgs(), m = msgs[PL.i];
+  if (!m) return;
+  const seen = new Set();
+  msgs.slice(0, PL.i + 1).forEach(x => { seen.add(partComp(M, x.from)); seen.add(partComp(M, x.to)); });
+  cy.nodes('.cmp').forEach(n => { if (!seen.has(n.data('sid'))) n.addClass('pl-later'); });
+  const f = partComp(M, m.from), t = partComp(M, m.to), deny = /^(raise|error|false|halt|status:4\d\d)$/.test(m.outcome || '');
+  if (f) cy.getElementById('c:' + f).addClass('pl-from');
+  if (t) cy.getElementById('c:' + t).addClass('pl-to');
+  if (f && t && f !== t) cy.$id('ce:' + f + '->' + t).union(cy.$id('sq:' + f + '->' + t)).addClass('pl-edge' + (deny ? ' pl-deny' : ''));
+}
+const MARK = {entry: () => `${stkImg('entry')} entry point`, 'guard:both': () => `${stkImg('guard')} guard`, 'guard:authn': () => `${stkImg('guard')} guard (authn)`,
+  'guard:authz': () => `${stkImg('guard')} guard (authz)`, 'sink:read': () => `${stkImg('sink')} read sink`, 'sink:write': () => `${stkImg('sink')} write sink`,
+  refused: () => '<b style="color:#D55E00">✕ refused</b>'};
+function plBar() {
+  const el = $('player');
+  el.hidden = !plOn();
+  if (el.hidden) return;
+  const M = mode === 'asis' ? asIs : toBe, msgs = plMsgs(), m = msgs[PL.i], marks = m ? plMarks([m])[0] : [];
+  const pn = p => p ? esc(pname(M, p)) : '?';
+  const out = m?.outcome ? ` <span class="mute">→ ${esc(m.outcome)}</span>` : '';
+  const req = m && plRequest(msgs), rs = seqRequests(curSeq);
+  const vs = req?.verdict ? ` · <span style="color:${VERD[req.verdict][1]}">${vGlyph(req.verdict)} ${esc(VERD[req.verdict][2])}</span>` : '';
+  const reqTxt = req ? `<span class="mute">${rs.length > 1 ? `request ${rs.indexOf(req) + 1} of ${rs.length}: ` : ''}${esc(entryName(req.entry))}</span>${vs}` : '';
+  // The other variants of this entry point, and the one no trace shows.
+  const e = req?.entry ?? rs[0]?.entry, sids = (seqGroups().find(([x]) => x === e) || [, []])[1];
+  const chips = sids.length > 1 || SCN?.entries?.[e]?.missing?.length ? sids.map(sid => {
+    const r = seqRequests(sid).find(x => x.entry === e), v = r?.verdict;
+    return `<button class="vchip${sid === curSeq ? ' on' : ''}" data-plseq="${esc(sid)}" title="${esc(v ? VERD[v][2] : 'no verdict')}"${v ? ` style="border-color:${VERD[v][1]}"` : ''}>${v ? `<b style="color:${VERD[v][1]}">${vGlyph(v)}</b> ` : ''}${esc(toBe.sequences[sid]?.title || sid)}</button>`;
+  }).join('') + (SCN?.entries?.[e]?.missing?.includes('refusal') ? `<button class="vchip ghost" data-plmiss="${esc(e)}" title="No traced test shows this entry point refusing a caller (security.untested_denial). Add a test that makes its guard refuse.">+ no traced refusal</button>` : '') : '';
+  el.innerHTML = `<div class="prow"><button class="tb" data-pl="first" title="First step">⏮</button><button class="tb" data-pl="prev" title="Previous step (,)">◀</button>
+    <button class="tb" data-pl="play" title="Play or pause (p)">${PL.timer ? '⏸' : '▶'}</button><button class="tb" data-pl="next" title="Next step (.)">▶▶</button>
+    <input type="range" id="plRange" min="0" max="${Math.max(0, msgs.length - 1)}" value="${PL.i}" aria-label="Step">
+    <span class="pcnt">${msgs.length ? PL.i + 1 : 0}/${msgs.length}</span>${view === 'seq' ? '<button class="tb" data-pl="map" title="Play this sequence on the component map">On map</button>' : '<button class="tb" data-pl="seq" title="Show this step in the Sequences view">As sequence</button>'}</div>
+    ${m ? `<div class="pstep"><b>${pn(m.from)} → ${pn(m.to)}</b> · <span class="mono">${esc(m.label || '')}</span>${out}${m.async ? ` <span class="mute">async${m.via ? ' via ' + esc(m.via) : ''}</span>` : ''}
+      ${marks.map(k => `<span class="pmark">${MARK[k]?.() || esc(k)}</span>`).join('')}</div>` : '<div class="pstep mute">This sequence has no calls.</div>'}
+    ${reqTxt ? `<div class="preq">${reqTxt}</div>` : ''}${chips ? `<div class="pchips">${chips}</div>` : ''}`;
+}
+$('player').addEventListener('click', e => {
+  const b = e.target.closest('[data-pl],[data-plseq],[data-plmiss]');
+  if (!b) return;
+  if (b.dataset.plseq) {
+    curSeq = b.dataset.plseq; PL.seq = curSeq; PL.i = 0; plStop();
+    if (view === 'components') { seqFilter = curSeq; viewports = {}; positions = {components: {}, types: {}, glossary: {}}; }
+    sel = null; return render(view === 'components');
+  }
+  if (b.dataset.plmiss) {
+    const f = (FIND?.findings || []).find(x => x.kind === 'security.untested_denial' && x.evidence?.entry === b.dataset.plmiss);
+    if (f) return actions['find.show']({dataset: {id: f.id}});
+    return toast('No test shows this entry point refusing a caller. Add one that makes its guard refuse.');
+  }
+  const a = b.dataset.pl;
+  if (a === 'first') { plStop(); plGo(0); }
+  else if (a === 'prev') { plStop(); plGo(PL.i - 1); }
+  else if (a === 'next') { plStop(); plGo(PL.i + 1); }
+  else if (a === 'play') plPlay();
+  else if (a === 'map') { seqFilter = curSeq; view = 'components'; sel = null; viewports = {}; positions = {components: {}, types: {}, glossary: {}}; render(true); }
+  else if (a === 'seq') { view = 'seq'; sel = null; render(); }
+});
+$('player').addEventListener('input', e => { if (e.target.id === 'plRange') { plStop(); plGo(+e.target.value); } });
+function stkLegend() {
+  const ks = new Set(cy.nodes('.cmp').map(n => n.data('stk') || []).flat());
+  const pl = plOn() ? '<span><b style="color:#009E73">▢</b> caller</span><span><b style="color:#0072B2">◫</b> callee (double border)</span><span>faded = not reached yet</span>' : '';
+  return Object.keys(STK).filter(k => ks.has(k)).map(k => `<span>${stkImg(k)} ${esc(STK[k][0])}</span>`).join('') + pl;
+}
+$('stkChk').addEventListener('change', e => { showStk = e.target.checked; localStorage.setItem('archplan.stickers', showStk ? '1' : '0'); render(); });
+
 // ---------- header menus and the command palette ----------
 const download = (name, text, type = 'text/plain') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 const copyText = (text, what) => navigator.clipboard?.writeText(text).then(() => toast(`Copied ${what}.`), () => toast('Could not copy to the clipboard.'));
@@ -4864,7 +5076,10 @@ function render(forceLayout) {
   $('glossBox').style.display = view === 'glossary' ? '' : 'none';
   $('seqFilterBox').style.display = view === 'seq' || !Object.keys(toBe.sequences).length ? 'none' : '';
   if (!toBe.sequences[curSeq]) curSeq = Object.keys(toBe.sequences)[0] || '';
-  $('seqSel').innerHTML = opts(Object.entries(toBe.sequences).map(([k, q]) => [k, q.title || k]), curSeq);
+  plSync();
+  $('seqSel').innerHTML = seqOptions(curSeq);
+  $('stkOpt').style.display = view === 'components' && SCN?.concerns && Object.keys(SCN.concerns).length ? '' : 'none';
+  $('stkChk').checked = showStk;
   $('undoBtn').disabled = !undoStack.length;
   const glossTable = view === 'glossary' && (glossMode === 'table' || (!hasVocab(asIs) && !hasVocab(toBe)));
   $('glossMode').value = glossMode;
@@ -4878,13 +5093,14 @@ function render(forceLayout) {
   legend(); renderCanvasBar(); renderOverlayUI(); renderViewBtn();
   renderFocus();
   renderSide();
+  plBar();
   publish();
 }
 
 $('views').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) { view = b.dataset.view; sel = null; render(); } });
 $('viewSel').addEventListener('change', e => { view = e.target.value; sel = null; render(); });
 $('modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; if (mode === 'sugg') SUG.active ||= pending()[0]?.id; render(); } });
-$('seqSel').addEventListener('change', e => { curSeq = e.target.value; sel = null; render(); });
+$('seqSel').addEventListener('change', e => { curSeq = e.target.value; if (seqFilter) seqFilter = curSeq; sel = null; e.target.blur(); render(); });
 $('undoBtn').addEventListener('click', () => { if (undoStack.length) { toBe = undoStack.pop(); verifyStage = 0; render(); } });
 $('layoutBtn').addEventListener('click', () => { if (view !== 'seq' && view !== 'glossary') render(true); });
 setTimeout(() => $('hint').style.display = 'none', 12000);
@@ -4901,7 +5117,7 @@ window.addEventListener('load', () => requestAnimationFrame(async () => {
     known.modelEtag = collab.model_etag; known.build = collab.build;
     const d = await api('GET', '/api/threads?since=-1'); threadsVer = d.version; threads = d.threads; pollKey = d.key;
     known.sugVer = d.suggestions_version; known.actEtag = d.activity_etag; known.hoVer = d.handover_version; known.archVer = d.architecture_version ?? d.architecture_etag; known.findVer = d.findings_version ?? d.findings_etag; known.vocVer = d.vocabulary_version ?? d.vocabulary_etag; known.autoVer = d.suggest_version ?? d.suggest_etag;
-    loadActivity(); loadSuggestions(); loadHotspots(); loadHandover(); loadArch(); loadFindings(); probeVocab(); loadAuto();
+    loadActivity(); loadSuggestions(); loadHotspots(); loadHandover(); loadArch(); loadFindings(); loadScenarios(); probeVocab(); loadAuto();
     $('hint').style.display = 'none';
   } else { $('proj').textContent = qs.has('sample') ? 'sample' : 'local file'; loadHotspots(); }
   const url = qs.has('sample') ? null : qs.get('model') || collab?.model;
