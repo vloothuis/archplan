@@ -1974,53 +1974,165 @@ function compEls() {
   return els;
 }
 
-function placeNodes(forceLayout) {
-  const pos = positions[view];
+// ---------- layout helpers
+// The drawing follows fixed rules, so it changes only where the model changes:
+// the layout gets its input sorted by id, random numbers come from a fixed
+// seed, a new node goes to the free spot next to its neighbours, and positions
+// are kept per project, view and scope in localStorage.
+const LAYOUT_KEEP = 16, LAYOUT_PREFIX = 'archplan.layout:', LAYOUT_INDEX = 'archplan.layoutIndex';
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function withSeed(seed, fn) { const r = Math.random; Math.random = seededRandom(seed); try { return fn(); } finally { Math.random = r; } }
+function hashStr(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
+// Nodes before edges, boxes before what they contain, then by id.
+const elRank = e => e.group === 'edges' ? 2 : e.data.parent ? 1 : 0;
+const sortEls = els => [...els].sort((a, b) => elRank(a) - elRank(b) || (a.data.id < b.data.id ? -1 : a.data.id > b.data.id ? 1 : 0));
+// placed: {id: {x, y, w, h}}; todo: [{id, w, h, nb: [ids], sib: [ids]}].
+// Each new node, in id order and neighbours first, goes to the free spot
+// nearest the middle of its placed neighbours, else of its placed siblings
+// (same box), else right of the drawing. Placed nodes do not move.
+function placeNew(placed, todo, gap = 30) {
+  const box = new Map(Object.entries(placed)), out = {};
+  const free = (x, y, w, h) => { for (const b of box.values()) if (Math.abs(b.x - x) * 2 < b.w + w + 2 * gap && Math.abs(b.y - y) * 2 < b.h + h + 2 * gap) return false; return true; };
+  const spot = (cx, cy, w, h) => {
+    const sx = w + gap, sy = h + gap;
+    for (let r = 0; r <= 8; r++) {
+      const ring = [];
+      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r) ring.push([i, j]);
+      ring.sort((a, b) => (a[0] * sx) ** 2 + (a[1] * sy) ** 2 - (b[0] * sx) ** 2 - (b[1] * sy) ** 2 || b[1] - a[1] || a[0] - b[0]);
+      for (const [i, j] of ring) if (free(cx + i * sx, cy + j * sy, w, h)) return {x: cx + i * sx, y: cy + j * sy};
+    }
+    return {x: cx, y: cy + 9 * sy};
+  };
+  const right = () => { let x = -Infinity, y = Infinity; for (const b of box.values()) { x = Math.max(x, b.x + b.w / 2); y = Math.min(y, b.y - b.h / 2); } return box.size ? {x, y} : {x: 0, y: 0}; };
+  const rest = [...todo].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0), on = id => box.has(id);
+  while (rest.length) {
+    let i = rest.findIndex(n => n.nb.some(on));
+    if (i < 0) i = rest.findIndex(n => (n.sib || []).some(on));
+    const n = rest.splice(Math.max(i, 0), 1)[0];
+    const ref = n.nb.filter(on).length ? n.nb.filter(on) : (n.sib || []).filter(on);
+    let c;
+    if (ref.length) c = {x: ref.reduce((s, id) => s + box.get(id).x, 0) / ref.length, y: ref.reduce((s, id) => s + box.get(id).y, 0) / ref.length};
+    else { const r = right(); c = {x: r.x + 4 * gap + n.w / 2, y: r.y + n.h / 2}; }
+    const p = spot(c.x, c.y, n.w, n.h);
+    box.set(n.id, {x: p.x, y: p.y, w: n.w, h: n.h}); out[n.id] = p;
+  }
+  return out;
+}
+const layoutKey = (project, view, scope) => LAYOUT_PREFIX + hashStr(project) + ':' + view + ':' + hashStr(scope);
+function layoutIndex(ls) {
+  try { const v = JSON.parse(ls.getItem(LAYOUT_INDEX) || '[]'); return Array.isArray(v) ? v.filter(k => typeof k === 'string' && k.startsWith(LAYOUT_PREFIX)) : []; } catch { return []; }
+}
+// Stored positions are untrusted: only finite numbers, in an object without a prototype.
+function loadLayout(ls, key) {
+  try {
+    const raw = JSON.parse(ls.getItem(key) || 'null');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const out = Object.create(null);
+    for (const [id, p] of Object.entries(raw)) if (Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) out[id] = {x: p[0], y: p[1]};
+    return out;
+  } catch { return null; }
+}
+// Keeps the LAYOUT_KEEP most recently saved layouts; on a full storage it drops
+// the oldest ones, and gives up without an error when that is not enough.
+function saveLayout(ls, key, pos) {
+  try {
+    const data = Object.create(null);
+    for (const id of Object.keys(pos)) { const p = pos[id]; if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) data[id] = [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]; }
+    const s = JSON.stringify(data), idx = [key, ...layoutIndex(ls).filter(k => k !== key)];
+    while (idx.length > LAYOUT_KEEP) ls.removeItem(idx.pop());
+    for (;;) {
+      try { ls.setItem(key, s); break; } catch { if (idx.length <= 1) { idx.shift(); break; } ls.removeItem(idx.pop()); }
+    }
+    ls.setItem(LAYOUT_INDEX, JSON.stringify(idx));
+  } catch { /* the drawing works without a saved layout */ }
+}
+// ---------- end layout helpers
+
+let posKey = {};
+const layoutScope = () => [[...focus].sort().join(','), seqFilter, hideLeaves ? 1 : 0, showExternal ? 1 : 0, view === 'glossary' ? glossMode : ''].join('|');
+const curLayoutKey = () => layoutKey(`${META.repo}@${META.module}`, view, layoutScope());
+const store = () => { try { return localStorage; } catch { return null; } };
+// Lays out what is on the canvas now; returns {id: position} of the boxes.
+function runLayout() {
   const leaves = cy.nodes().filter(n => !n.isParent());
-  const known = leaves.filter(n => pos[n.id()]);
-  if ((forceLayout || known.length === 0) && view === 'components' && !focus.size && leaves.length > BIG_COMPS) {
+  if (view === 'components' && !focus.size && leaves.length > BIG_COMPS) {
     // too many components for a readable graph: one band per layer, in policy order
     const order = [...toBe.layers.map(l => l.id), ''], band = {};
     leaves.forEach(n => { const l = viewComp(n.data('sid'))?.layer || ''; (band[order.includes(l) ? l : ''] ||= []).push(n); });
     let y = 0;
     for (const l of order) {
-      const ns = (band[l] || []).sort((a, b) => a.data('label').localeCompare(b.data('label')));
+      const ns = (band[l] || []).sort((a, b) => a.data('label').localeCompare(b.data('label')) || (a.id() < b.id() ? -1 : 1));
       ns.forEach((n, i) => n.position({x: (i % 12) * 175, y: y + Math.floor(i / 12) * 90}));
       if (ns.length) y += Math.ceil(ns.length / 12) * 90 + 50;
     }
-    leaves.forEach(n => pos[n.id()] = {...n.position()});
-    delete viewports[view];
-    return;
+  } else if (view === 'glossary' && leaves.length > 30) {
+    // many users per concept: a force layout clusters each concept with its users.
+    // It starts from a grid in id order and draws its random numbers from a fixed seed.
+    const cols = Math.ceil(Math.sqrt(leaves.length));
+    leaves.forEach((n, i) => n.position({x: (i % cols) * 120, y: Math.floor(i / cols) * 80}));
+    withSeed(1, () => cy.layout({name: 'cose', animate: false, fit: false, randomize: false, boundingBox: {x1: 0, y1: 0, w: cols * 120, h: cols * 80},
+      nodeRepulsion: () => 9000, idealEdgeLength: () => 90, nestingFactor: 0.6, gravity: 0.6, numIter: 1500, padding: 30}).run());
+  } else {
+    cy.layout({name: 'dagre', rankDir: view === 'components' ? 'TB' : 'LR', nodeSep: view === 'types' ? 30 : 40, rankSep: view === 'types' ? 60 : 70, edgeSep: 10, padding: 30, animate: false, fit: false}).run();
   }
-  if ((forceLayout || known.length === 0) && view === 'glossary' && leaves.length > 30) {
-    // many users per concept: a force layout clusters each concept with its users
-    cy.layout({name: 'cose', animate: false, nodeRepulsion: () => 9000, idealEdgeLength: () => 90, nestingFactor: 0.6, gravity: 0.6, numIter: 1500, padding: 30, randomize: true}).run();
-    leaves.forEach(n => pos[n.id()] = {...n.position()});
-    delete viewports[view];
-    return;
+  const out = Object.create(null);
+  leaves.forEach(n => out[n.id()] = {...n.position()});
+  return out;
+}
+// The layout of the as-is model in the current scope, so the target and the
+// diff draw the shared boxes where the as-is model has them, and a target
+// edit never moves them.
+function asIsLayout() {
+  const real = cy.elements().remove(), st = {mode, toBe, D, sel, multi, sparse: compEls.sparse};
+  mode = 'asis'; toBe = asIs; D = diffModels(asIs, asIs); sel = null; multi = [];
+  try {
+    compEls.sparse = false;
+    cy.add(sortEls(view === 'types' ? typeEls() : view === 'glossary' ? glossEls() : compEls()));
+    dropLeaves();
+    return runLayout();
+  } finally {
+    ({mode, toBe, D, sel, multi} = st); compEls.sparse = st.sparse;
+    cy.elements().remove(); real.restore();
   }
-  if (forceLayout || known.length === 0) {
-    cy.layout({name: 'dagre', rankDir: view === 'components' ? 'TB' : 'LR', nodeSep: view === 'types' ? 30 : 40, rankSep: view === 'types' ? 60 : 70, edgeSep: 10, padding: 30, animate: false}).run();
-    leaves.forEach(n => pos[n.id()] = {...n.position()});
+}
+// fresh: ignore kept positions and lay out again (the ⟲ button).
+function placeNodes(fresh) {
+  const key = curLayoutKey(), ls = store();
+  if (fresh) positions[view] = Object.create(null);
+  else if (posKey[view] !== key || !Object.keys(positions[view]).length) positions[view] = (ls && loadLayout(ls, key)) || Object.create(null);
+  posKey[view] = key;
+  let pos = positions[view], dirty = false;
+  const leaves = cy.nodes().filter(n => !n.isParent());
+  if (leaves.length && leaves.filter(n => pos[n.id()]).length * 2 < leaves.length) {
+    // Too few kept positions: lay out the as-is model, or, when the target is
+    // mostly new, what is drawn.
+    const base = asIsLayout();
+    pos = positions[view] = leaves.filter(n => base[n.id()]).length * 2 >= leaves.length ? base : runLayout();
     delete viewports[view];
-    return;
+    dirty = true;
   }
-  const bb = known.boundingBox();
-  let extra = 0;
+  const placed = {}, todo = [], leaf = x => !x.isParent();
   leaves.forEach(n => {
-    if (pos[n.id()]) { n.position(pos[n.id()]); return; }
-    const nb = n.neighborhood('node').filter(x => pos[x.id()] && !x.isParent());
-    if (nb.length) {
-      const s = nb.reduce((acc, x) => ({x: acc.x + pos[x.id()].x, y: acc.y + pos[x.id()].y}), {x: 0, y: 0});
-      n.position({x: s.x / nb.length + 40, y: s.y / nb.length + 110});
-    } else n.position({x: bb.x2 + 160, y: bb.y1 + 60 + 120 * extra++});
-    pos[n.id()] = {...n.position()};
+    const p = pos[n.id()], w = n.outerWidth(), h = n.outerHeight();
+    if (p) { n.position(p); placed[n.id()] = {x: p.x, y: p.y, w, h}; return; }
+    todo.push({id: n.id(), w, h, nb: n.neighborhood('node').filter(x => leaf(x) && x !== n).map(x => x.id()),
+      sib: n.isChild() ? n.siblings().filter(leaf).map(x => x.id()) : []});
   });
+  if (todo.length) {
+    const np = placeNew(placed, todo);
+    for (const id in np) { pos[id] = np[id]; cy.getElementById(id).position(np[id]); }
+    dirty = true;
+  }
+  if (dirty && ls) saveLayout(ls, key, pos);
 }
 cy.on('dragfree', 'node', e => {
   const pos = positions[view];
   const nodes = e.target.isParent() ? e.target.descendants() : e.target;
   nodes.forEach(n => { if (!n.isParent()) pos[n.id()] = {...n.position()}; });
+  const ls = store(); if (ls && posKey[view]) saveLayout(ls, posKey[view], pos);
 });
 cy.on('viewport', () => {
   if (view === 'seq') return;
@@ -2362,14 +2474,14 @@ function renderCy0(forceLayout) {
   hideHandle(); handleNode = null;
   cy.elements().remove();
   compEls.sparse = false;
-  cy.add(view === 'types' ? typeEls() : view === 'glossary' ? glossEls() : compEls());
+  cy.add(sortEls(view === 'types' ? typeEls() : view === 'glossary' ? glossEls() : compEls()));
   const before = cy.nodes().filter(n => !n.isParent()).length;
   // Co-change lines count as drawn lines, so hiding leaves keeps their ends;
   // the layout ignores them.
   addCochange();
   dropLeaves();
   const cc = cy.edges('.cochange').remove();
-  placeNodes(forceLayout);
+  placeNodes(forceLayout === 'fresh');
   cc.restore();
   emptyState(before);
   applySel();
@@ -5221,7 +5333,7 @@ $('modes').addEventListener('click', e => { const b = e.target.closest('[data-mo
 $('seqSel').addEventListener('change', e => { curSeq = e.target.value; if (seqFilter) seqFilter = curSeq; sel = null; e.target.blur(); render(); });
 $('undoBtn').addEventListener('click', () => undoRedo(true));
 $('redoBtn').addEventListener('click', () => undoRedo(false));
-$('layoutBtn').addEventListener('click', () => { if (view !== 'seq' && view !== 'glossary') render(true); });
+$('layoutBtn').addEventListener('click', () => { if (view !== 'seq' && view !== 'glossary') render('fresh'); });
 setTimeout(() => $('hint').style.display = 'none', 12000);
 window.addEventListener('resize', () => { if (view !== 'seq') cy.resize(); });
 window.addEventListener('load', () => requestAnimationFrame(async () => {
