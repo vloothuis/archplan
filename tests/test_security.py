@@ -506,7 +506,7 @@ class SecurityTest(unittest.TestCase):
         def hint(source):
             return blast.text(blast.report(Ctx(dict(model(), sequences={}, source=source)), []))
         self.assertIn("archplan trace-elixir", hint({"languages": ["elixir"]}))
-        self.assertIn("seqtrace", hint({"languages": ["go"]}))
+        self.assertIn("archplan trace-go", hint({"languages": ["go"]}))
         self.assertNotIn("trace-elixir", hint({"languages": ["go"]}))
         self.assertIn("archplan trace-python", hint({"languages": ["python"]}))
         for source in ({"languages": ["typescript"]}, {}, None):

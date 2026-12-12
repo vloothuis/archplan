@@ -43,6 +43,9 @@ func (l *listFlag) Set(v string) error {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "trace" {
+		os.Exit(traceMain(os.Args[2:]))
+	}
 	var steps, exclude listFlag
 	dir := flag.String("C", ".", "module root")
 	out := flag.String("o", "", "output file (default stdout)")

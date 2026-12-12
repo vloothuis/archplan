@@ -212,6 +212,7 @@ In a message, `@[Label](anchor)` mentions a model item, for example
 | `archplan export-python` | the built-in Python exporter |
 | `archplan export-elixir`, `archplan trace-elixir` | the Elixir exporter and test tracer |
 | `archplan trace-python [-C DIR] [--python PY] [--canary] [pytest\|unittest\|django] [ARGS...]` | run Python tests and record call sequences |
+| `archplan trace-go [-C DIR] [-tags TAGS] [PACKAGES] [-- GO TEST FLAGS]` | run Go tests and record call sequences |
 | `archplan export-ts [-C DIR]` | the TypeScript and JavaScript exporter (needs `node`) |
 | `archplan export-lite [DIR] [--language L]` | the regex-based exporter for Java, Kotlin, C#, Ruby, PHP, Rust, Swift and Scala |
 | `archplan exporters [--json]` | the exporters that match this repository, whether they are installed, and install hints |
@@ -771,7 +772,7 @@ What the exporters give: routes come from the Go exporter only; elsewhere
 HTTP entry points come from `auth` declarations and traces. Database tables
 come from the built-in schema readers (Django, Ecto, Rails, Prisma, SQL).
 Traced hops between processes need sequences (`archplan trace-python`,
-`archplan trace-elixir`, seqtrace).
+`archplan trace-elixir`, `archplan trace-go`).
 
 ### Trust boundaries
 
@@ -843,7 +844,9 @@ An exporter writes an [archmodel/1](src/archplan/format/archmodel.md) file.
   `archplan init` writes the exporter version that was released with the
   running archplan, so the model does not change when a new exporter comes
   out. A development build writes `@latest`. It reads
-  `.go-arch-lint.yml` when present, and seqtrace call traces with `-steps`.
+  `.go-arch-lint.yml` when present, and call traces with `-steps`:
+  `archplan trace-go` runs the tests and writes them to
+  `.archplan/sequences-go`, where the default command reads them.
   It lists file references and the routes registered on a `net/http`
   `ServeMux`.
 - **Python** (`pyproject.toml`, `setup.py`): `archplan export-python`, built in.

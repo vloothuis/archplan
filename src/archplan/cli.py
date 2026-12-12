@@ -41,6 +41,7 @@
   archplan export-ts             exporter for TypeScript and JavaScript projects (needs node)
   archplan trace-elixir          run mix tests and record call sequences
   archplan trace-python          run Python tests (pytest, unittest or Django) and record call sequences
+  archplan trace-go              run Go tests and record call sequences
 """
 
 from __future__ import annotations
@@ -1040,6 +1041,9 @@ def main(argv=None):
         if argv[1:2] in (["-h"], ["--help"]):
             argv = [argv[0]]
         elixir(argv[0].split("-")[0], argv[1:])
+    if argv and argv[0] == "trace-go":
+        from .core import gotrace
+        sys.exit(gotrace.main(argv[1:]))
     if argv and argv[0] == "trace-python":
         from .core import pytrace
         sys.exit(pytrace.main(argv[1:]))
