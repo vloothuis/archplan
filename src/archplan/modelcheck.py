@@ -77,6 +77,9 @@ def check(m, root: Path | None = None) -> dict:
     for i, x in enumerate(layers):
         if not isinstance(x, dict) or not isinstance(x.get("id"), str):
             r.err(f"layers[{i}] needs a string id")
+        elif x.get("subproject") is not None and not (isinstance(x["subproject"], str)
+                                                      and SUBPROJECT_ID.fullmatch(x["subproject"])):
+            r.err(f"layers[{i}]: subproject must be 1 to 40 letters, digits, '_', '.' or '-'")
     for cid, c in comps.items():
         if not isinstance(c, dict):
             r.err(f"component {cid}: must be an object")

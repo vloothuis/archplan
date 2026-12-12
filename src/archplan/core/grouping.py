@@ -76,7 +76,8 @@ def layers_of(config: dict) -> list:
             raise GroupingError(f"config.json: layers.{x['name']}.components must be a list of strings")
         lid = x.get("id") if isinstance(x.get("id"), str) and x.get("id") else x["name"]
         sub = x.get("subproject")
-        if sub is not None and not isinstance(sub, str):
+        from .subprojects import valid_id
+        if sub is not None and not valid_id(sub):
             raise GroupingError(f"config.json: layers.{x['name']}.subproject must be a subproject id")
         out.append({"id": lid, "name": x["name"], "components": comps, **({"subproject": sub} if sub else {})})
     return out
@@ -183,6 +184,11 @@ def apply(model: dict, config: dict, root: Path) -> bool:
     specs = specs_of(config)
     changed = bool(specs) and regroup(model, specs, root)
     changed = assign(model, config, root) or changed
+    subs = model.get("subprojects") or {}
+    for x in layers_of(config):
+        if x.get("subproject") and x["subproject"] not in subs:
+            raise GroupingError(f"config.json: layers.{x['name']}.subproject names {x['subproject']!r}, which is "
+                                f"not a subproject (known: {', '.join(sorted(subs)) or 'none'})")
     layers = config_layers(model, config)
     if layers:
         comps = model.get("components") or {}

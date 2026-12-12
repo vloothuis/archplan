@@ -28,6 +28,7 @@ KINDS = ("server", "client", "library", "tool", "spec", "other")
 MAX = 32
 NAME_MAX, DOC_MAX = 100, 2000
 PATTERNS_MAX, PATTERN_MAX = 20, 500
+PATTERNS_TOTAL = 100  # over all subprojects: each file is matched against all of them
 LANGUAGES = {".go": "go", ".ts": "typescript", ".tsx": "typescript", ".mts": "typescript", ".js": "javascript",
              ".jsx": "javascript", ".mjs": "javascript", ".ex": "elixir", ".exs": "elixir", ".swift": "swift",
              ".py": "python", ".rs": "rust", ".java": "java", ".kt": "kotlin", ".rb": "ruby", ".cs": "csharp"}
@@ -97,6 +98,8 @@ def specs_of(config: dict) -> dict:
         out[sid] = {"name": _text(spec, "name", sid, NAME_MAX) or sid, "match": _patterns(spec.get("match"), sid),
                     "kind": kind, "implements": impl, "uses": list(dict.fromkeys(uses)),
                     "doc": _text(spec, "doc", sid, DOC_MAX)}
+    if sum(len(s["match"]) for s in out.values()) > PATTERNS_TOTAL:
+        raise SubprojectError(f"config.json: at most {PATTERNS_TOTAL} match patterns over all subprojects")
     return out
 
 

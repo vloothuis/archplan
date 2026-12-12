@@ -331,7 +331,7 @@ class Agent:
 
     def _scope(self, scope) -> set | None:
         """The component ids of a subproject, or None for the whole repository."""
-        if not scope:
+        if scope is None or scope == "":
             return None
         if not isinstance(scope, str):
             raise ValueError("scope must be a subproject id")

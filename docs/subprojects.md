@@ -55,7 +55,7 @@ A top-level key `subprojects` in `.archplan/config.json`:
 |---|---|
 | id (the map key) | 1 to 40 letters, digits, `_`, `.` or `-`, as for an export `prefix`. |
 | `name` | Display name, at most 100 characters. Defaults to the id. |
-| `match` | Up to 20 glob patterns relative to the project root, with the rules of `exclude.py`. |
+| `match` | Up to 20 glob patterns relative to the project root (100 over all subprojects), with the rules of `exclude.py`. |
 | `kind` | One of `server`, `client`, `library`, `tool`, `spec`, `other`. Default `other`. Shown in the editor. |
 | `implements` | The id of a subproject of kind `spec`. Stored for later use; nothing checks it yet. |
 | `uses` | Subproject ids this one may depend on in code. |
@@ -183,11 +183,11 @@ untrusted input. The editor and the agent are trusted.
 |---|---|---|
 | `subprojects` in config.json | Script in `name` or `doc`; a huge config | `specs_of()` checks the id pattern, `name` (100) and `doc` (2 000) lengths, at most 32 subprojects, unknown keys. The editor escapes every value it renders (`esc`). |
 | `kind`, `implements`, `uses` | Unknown values reaching the UI or detectors | `kind` from a fixed list. `implements` and `uses` must name another known subproject; a configured `implements` target must have kind `spec`. A config error names the key. |
-| `match` patterns | Reading outside the root; slow matching | Patterns are only compared with paths already in the model (`Exclude.model_path`, no file system access). `..` segments and absolute paths are rejected. At most 20 patterns of 500 characters per subproject, and each path is matched once. |
+| `match` patterns | Reading outside the root; slow matching | Patterns are only compared with paths already in the model (`Exclude.model_path`, no file system access). `..` segments and absolute paths are rejected. At most 20 patterns of 500 characters per subproject and 100 in all, and each path is matched once. A test bounds the worst case (100 wildcard patterns, 5 000 deep paths) at a few seconds. |
 | `subproject` on a component, from an exporter | Same as config | The id pattern is checked; an invalid one is dropped. Config wins. `modelcheck` reports it. |
-| Layer `subproject` | A layer that takes nothing | It must be a string; an unknown id matches no component. |
+| Layer `subproject` | A layer that silently takes nothing | It must match the id pattern and name a known subproject, else a config error. `modelcheck` checks it in exporter output. |
 | `scope` in the link hash | Script injection through the URL | Compared with the model's subproject ids with `Object.hasOwn`; otherwise ignored. Never inserted unescaped. |
-| `scope` in MCP arguments | Same | Must be a string naming a subproject; otherwise an error. Only used to filter, never in a path. |
+| `scope` in MCP arguments | Same | Absent or `""` means the whole repository. Any other value must be a string naming a subproject; otherwise an error. Only used to filter, never in a path. |
 
 ### Things that do not change
 

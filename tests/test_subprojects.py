@@ -159,6 +159,37 @@ class LayersTest(Tmp):
         self.assertTrue(all("go/client" not in f["components"] for f in fs))
 
 
+class LimitsTest(Tmp):
+    def test_layer_subproject_checked(self):
+        from archplan.core.grouping import GroupingError
+        for sub in ("nope", "bad id", 3):
+            with self.assertRaises(GroupingError):
+                apply(model(), {**CONFIG, "layers": [{"name": "x", "components": ["*"], "subproject": sub}]},
+                      self.root)
+
+    def test_modelcheck_layer_subproject(self):
+        from archplan import modelcheck
+        m = {"format": "archmodel/1", "layers": [{"id": "a", "name": "a", "subproject": "<b>"}], "components": {}}
+        self.assertTrue(any("subproject" in e for e in modelcheck.check(m)["errors"]))
+
+    def test_worst_case_matching_is_bounded(self):
+        """The total of 100 long wildcard patterns against 5 000 deep files."""
+        import time
+        pats = ["/".join(["*a*b*c*"] * 60)[:500] for _ in range(20)]
+        cfg = {"subprojects": {f"s{i}": {"match": pats} for i in range(5)}}
+        m = {"format": "archmodel/1", "components": {}, "files": {}}
+        for i in range(500):
+            c = f"pkg{i}"
+            m["components"][c] = comp(c)
+            for j in range(10):
+                m["files"][f"{c}/" + "/".join(["abcabc"] * 20) + f"/f{j}.go"] = {"component": c}
+        t = time.monotonic()
+        assign(m, cfg, self.root)
+        self.assertLess(time.monotonic() - t, 8)
+        with self.assertRaises(SubprojectError):
+            specs_of({"subprojects": {f"s{i}": {"match": pats} for i in range(6)}})
+
+
 class CrossingTest(Tmp):
     def test_crossing(self):
         m = model()
@@ -214,6 +245,20 @@ class ProjectTest(Tmp):
         self.assertIn("outside_scope", f)
         with self.assertRaises(ValueError):
             a.find("hub", scope="nope")
+        for bad in (0, [], False, {"x": 1}):
+            with self.assertRaises(ValueError):
+                a.get_findings(scope=bad)
+        self.assertEqual(a.find("hub", scope=""), a.find("hub"))
+        import subprocess
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "x"], cwd=self.root,
+                       check=True)
+        h = a.get_hotspots(scope="client")
+        self.assertTrue(all(x["component"].startswith("client") for x in h["hotspots"]))
+        self.assertTrue(h["hotspots"])
+        with self.assertRaises(ValueError):
+            a.get_hotspots(scope="nope")
         self.assertNotIn("outside_scope", a.get_findings())
 
 
