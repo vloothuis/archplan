@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 from . import __version__, architecture, hotspots, reload
 from .model import ANCHORS, EDIT_OPS, dumps, find_items, get_item, violations
@@ -31,6 +32,14 @@ TOOLS = [
      "description": "Overview of the archplan project: editor URL, model size, subprojects, plan size, and "
                     "threads waiting on you or on the human. Call it first.",
      "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "use_project",
+     "description": "Point this server at the archplan project that holds dir (its root or a folder inside it). "
+                    "The server starts in the folder Claude Code was opened in. When you work elsewhere, such "
+                    "as in a git worktree, status shows another root or no project: call this with your working "
+                    "directory first. Returns the status of the project it now serves.",
+     "inputSchema": {"type": "object", "properties": {
+         "dir": {"type": "string", "description": "an absolute path: your working directory"}},
+         "required": ["dir"]}},
     {"name": "list_threads",
      "description": "List comment threads between the human architect and you. Each has an anchor, "
                     "a status and waiting_on (agent, human or nobody). Start with waiting_on=agent. A planned "
@@ -313,7 +322,9 @@ TOOLS = [
 
 INSTRUCTIONS = (
     "archplan connects you with a human architect who edits the target architecture of this repository in a "
-    "browser editor and comments on components, types, dependencies, calls and plan tasks. Check "
+    "browser editor and comments on components, types, dependencies, calls and plan tasks. When status "
+    "shows a root other than your working directory (a git worktree, for example), call use_project with "
+    "your working directory first. Check "
     "list_threads(waiting_on=agent) before and after work, and reply in the thread you acted on. Mark a reply "
     "needs_decision=true (with options) only when you cannot continue without the human's choice; everything else "
     "is feedback. After changing code, call refresh_model so the editor shows the remaining plan. Use edit_target "
@@ -751,7 +762,9 @@ class UpdateNotice:
                 "Restart Claude Code to load it.")
 
 
-UNCONFIGURED = "This repository has no archplan project yet. The status tool explains how to start one."
+UNCONFIGURED = ("This repository has no archplan project yet. The status tool explains how to start one. "
+                "If you work in another folder, such as a git worktree, call use_project with it.")
+BASIC = ("status", "use_project")  # the tools offered before a project is found
 
 
 def serve(find=Project.find) -> None:
@@ -773,6 +786,26 @@ def serve(find=Project.find) -> None:
     finally:
         for h in here:
             h.close()
+
+
+def use_project(agent, dir, here: list):
+    """The Agent for the project that holds dir. Switching moves the
+    presence file, so the editor of the new project shows the agent as
+    connected and the old one no longer does."""
+    from .presence import Presence
+    if not isinstance(dir, str) or not dir.strip():
+        raise ValueError("dir is required")
+    start = Path(dir).expanduser()
+    if not start.is_absolute():
+        raise ValueError("dir must be an absolute path")
+    p = Project.find(start=start)
+    if agent is not None and agent.p.root == p.root:
+        return agent
+    new = Agent(p)
+    for h in here:
+        h.close()
+    here[:] = [Presence(p)]
+    return new
 
 
 def _serve(agent, err, late, find, here: list) -> None:
@@ -810,10 +843,22 @@ def _serve(agent, err, late, find, here: list) -> None:
         elif method == "ping":
             result = {}
         elif method == "tools/list":
-            result = {"tools": TOOLS if agent else TOOLS[:1]}
+            result = {"tools": TOOLS if agent else [t for t in TOOLS if t["name"] in BASIC]}
+        elif method == "tools/call" and (req.get("params") or {}).get("name") == "use_project":
+            try:
+                before = agent
+                agent = use_project(agent, (req["params"].get("arguments") or {}).get("dir"), here)
+                if before is None:
+                    send({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
+                out = {**agent.status(), "switched_from": str(before.p.root) if before and before is not agent else None}
+                result = {"content": [{"type": "text", "text": dumps(out)}]}
+            except (TypeError, ValueError, ProjectError) as e:
+                result = {"content": [{"type": "text", "text": f"error: {e}"}], "isError": True}
         elif method == "tools/call" and agent is None:
             result = {"content": [{"type": "text", "text": f"{err}. Start one with `archplan init` (then "
-                                   "`archplan export` and `archplan up`), or use the /archplan skill."}],
+                                   "`archplan export` and `archplan up`), or use the /archplan skill. If the "
+                                   "project is in your working directory (a git worktree, for example), call "
+                                   "use_project with that directory."}],
                       "isError": True}
         elif method == "tools/call":
             p = agent.p

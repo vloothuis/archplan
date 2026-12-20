@@ -345,6 +345,17 @@ def cmd_hook(a):
     seen = read_json(seen_path, {}) or {}
     if seen.get("session") != sid:
         seen = {"session": sid, "threads": {}}
+    # The plugin's MCP server and monitor look for the project from
+    # CLAUDE_PROJECT_DIR, where Claude Code was opened. A session in a git
+    # worktree works elsewhere: tell it once to point the server here.
+    hint = None
+    opened = os.environ.get("CLAUDE_PROJECT_DIR")
+    if opened and find_root(Path(opened)) != root and seen.get("use_project") != str(root):
+        seen["use_project"] = str(root)
+        hint = (f"archplan: this session works in {root}, but the archplan MCP server looks for the project from "
+                f"{opened}. Call the archplan use_project tool with dir=\"{root}\" before other archplan tools, "
+                f"and watch the editor with `archplan watch --dir {root}` (Monitor), since the plugin's monitor "
+                "watches the other folder.")
     hs = Handovers(p.dir)
     act = hs.active_ids()
     new = []
@@ -358,13 +369,13 @@ def cmd_hook(a):
     ho_new = ho is not None and seen.get("handover") != ho
     if ho_new:
         seen["handover"] = ho
-    if ev.get("hook_event_name") == "SessionStart" or new or ho_new:
+    if ev.get("hook_event_name") == "SessionStart" or hint or new or ho_new:
         write_json(seen_path, seen)
     turn(p, sid, event, {t["id"]: len(t["messages"]) for t in new[:10]})
-    if not new and not ho_new:
+    if not hint and not new and not ho_new:
         return
     url = running(p)
-    lines = []
+    lines = [hint] if hint else []
     if ho_new:
         what = ("the batches are approved: work batch by batch" if h["status"] == "approved"
                 else "implement them in order" if handover_mode(h) is HandoverMode.ALL else "propose batches first")

@@ -832,7 +832,7 @@ class McpTest(TempProject):
             try:
                 init = ask(1, "initialize")["result"]
                 self.assertEqual(init["capabilities"]["tools"], {"listChanged": True})
-                self.assertEqual([t["name"] for t in ask(2, "tools/list")["result"]["tools"]], ["status"])
+                self.assertEqual([t["name"] for t in ask(2, "tools/list")["result"]["tools"]], ["status", "use_project"])
                 self.assertTrue(ask(3, "tools/call", {"name": "status"})["result"]["isError"])
                 project.init(self.root).export()
                 # The next request finds the project: first the notice, then the answer.

@@ -28,6 +28,12 @@ From a local checkout, use the path instead: `claude plugin marketplace add
 /path/to/archplan`. Add `--scope project` to both commands to share the plugin
 with everyone who works in a repository.
 
+The plugin's MCP server and monitor look for the project from the folder
+Claude Code was opened in. A session in a git worktree works in another
+folder. The session hook notices this and tells the agent to call the
+`use_project` tool with its working directory, and to watch the editor with
+`archplan watch --dir <worktree>`.
+
 ### As a command only
 
 ```bash
