@@ -50,6 +50,13 @@ Run `archplan up`. It starts the editor in the background (or finds the
 running one) and prints its URL. Give the user the URL. If you have a browser
 pane, open it there.
 
+The MCP server and the plugin monitor start in the folder Claude Code was
+opened in. When `status` reports no project, or a `root` other than your
+working directory (in a git worktree, for example), call `use_project` with
+your working directory before other archplan tools. Then start
+`archplan watch --dir <root>` with the Monitor tool, so the editor sees you
+as connected and you get its events.
+
 ## 3. Stay in the conversation
 
 The human works in the editor while you work here. You learn about their
