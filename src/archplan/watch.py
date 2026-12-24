@@ -15,10 +15,25 @@ from __future__ import annotations
 
 import time
 
-from .project import Project, read_json
+from .project import Project, etag, read_json
 from .store import Store, mentions
 from .handover import Handovers, HandoverMode, handover_mode
 from .suggestions import Suggestions
+
+
+def diagrams(p: Project) -> dict:
+    st = p.state()
+    return {
+        "target": st.get("editor_rev", st.get("target_rev", 0) if st.get("target_by") == "editor" else 0),
+        "boundaries": etag(p.path("boundaries.json")),
+        "architecture": etag(p.path("architecture.json")),
+    }
+
+
+def diagram_notice(before, after):
+    changed = [key for key in after if before.get(key) != after[key]]
+    if changed:
+        return "archplan: changed " + ", ".join(changed) + ". Re-read the affected diagrams and plan."
 
 
 def tasks(p: Project):
@@ -32,6 +47,7 @@ def watch(p: Project, interval: float = 2, emit=print, saw=None) -> None:
     """saw, when given, is told each thread id and message count the agent was sent."""
     store = Store(p.dir)
     seen = {t["id"]: (len(t["messages"]), t["status"]) for t in store.read()["threads"]}
+    previous = diagrams(p)
     last_tasks = tasks(p)
     sgs = Suggestions(p.dir)
     decided = {x["id"]: x["status"] for x in sgs.read()["suggestions"]}
@@ -40,6 +56,10 @@ def watch(p: Project, interval: float = 2, emit=print, saw=None) -> None:
     out = lambda s: emit(s, flush=True) if emit is print else emit(s)
     while True:
         time.sleep(interval)
+        current = diagrams(p)
+        if notice := diagram_notice(previous, current):
+            out(notice)
+        previous = current
         active = hos.active_ids()
         for t in store.read()["threads"]:
             n, st = len(t["messages"]), t["status"]

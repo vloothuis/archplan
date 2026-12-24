@@ -363,6 +363,11 @@ class Project:
         st = self.state()
         rev = int(st.get("target_rev", 0)) + 1
         upd = {**state, "target_rev": rev, "target_by": by}
+        # Keep the last editor save visible even across an intervening agent write.
+        if by == "editor":
+            upd["editor_rev"] = rev
+        elif "editor_rev" not in st and st.get("target_by") == "editor":
+            upd["editor_rev"] = st.get("target_rev", 0)
         cur = etag(self.model_path)
         from .safeio import read_file
         if base_etag and base_etag == cur and st.get("base_etag") != cur:

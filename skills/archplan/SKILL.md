@@ -17,6 +17,9 @@ Everything lives in `.archplan/` in the repository root. The `archplan`
 command is on your PATH (from this plugin's `bin/`); if it is not, use
 `${CLAUDE_PLUGIN_ROOT}/bin/archplan`.
 
+In Codex, invoke with $archplan. If the command is missing, use the
+checkout's bin/archplan. The Claude plugin variable may be unset.
+
 Arguments: $ARGUMENTS
 
 ## 1. Set up (once per repository)
@@ -59,19 +62,26 @@ as connected and you get its events.
 
 ## 3. Stay in the conversation
 
-The human works in the editor while you work here. You learn about their
-comments three ways:
+In Codex, start with `status`, `get_plan` and waiting threads. Check
+`wait_for_changes(timeout_seconds=0)` between work steps and before
+finishing. It reports categories changed since the last check on this
+connection. Re-read the affected state, including the saved target when
+the plan is unchanged. Use `get_dfd` for boundaries, `get_architecture`
+for the profile, `list_threads` for comments, `status` for suggestions
+and `get_handover` for handovers. Check for your own writes before replying.
+An edit alone does not authorize implementation.
 
-- The plugin's `archplan` monitor runs in every session and sends one event
-  per new human comment, resolved thread, plan change, suggestion the human
-  accepted, partly accepted or rejected, and handover the human sent,
-  approved or cancelled. Act on each event.
-- At each user prompt a hook lists threads that wait on you.
-- `wait_for_comments` blocks until the human writes, when you have nothing else
-  to do and the user asked you to keep watching.
+When asked to keep watching, repeat `wait_for_changes(timeout_seconds=45)`
+even after empty timeouts until stopped or the agreed time expires.
+If MCP is unavailable, run `archplan watch` as a streaming process,
+check its output regularly and stop it when done. Read the current
+state from .archplan/ as needed. Hooks also report saved changes and
+waiting threads on the next prompt. An idle chat cannot wake itself.
 
-If the monitor is not running (for example in a session without monitors),
-start `archplan watch` with the Monitor tool yourself.
+In Claude Code the plugin monitor streams saved diagram changes, human
+comments, resolved threads, plan changes, suggestion decisions and
+handovers automatically. Act on each event. If the monitor is missing,
+start `archplan watch` with the Monitor tool.
 
 ## 4. Answer a thread
 

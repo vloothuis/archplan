@@ -1,0 +1,9 @@
+#!/bin/sh
+# Use this checkout for this Codex session, preserving the caller's project.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+export PATH="$root/bin:$PATH"
+command_json=$("${ARCHPLAN_PYTHON:-python3}" -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$root/bin/archplan")
+exec codex -c "mcp_servers.archplan.command=$command_json" \
+    -c 'mcp_servers.archplan.args=["mcp"]' \
+    -c 'mcp_servers.archplan.tool_timeout_sec=660' "$@"

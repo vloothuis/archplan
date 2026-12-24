@@ -49,9 +49,20 @@ claude mcp add archplan -- archplan mcp
 
 ### With OpenAI Codex
 
-Codex uses the same command, MCP server, skill and hook. It has no monitors,
-so the agent learns about new comments from the hook at each prompt, or by
-calling `wait_for_comments`.
+From the project you want to open, launch Codex with the checkout's
+`scripts/codex-archplan` (use its absolute path from another project).
+It sets PATH and the MCP command and timeout for this session only.
+Run `scripts/codex-archplan mcp get archplan` to verify the command.
+For a permanent setup including the desktop app, follow the steps below.
+
+Try asking **Open archplan and keep watching while I edit the diagram.**
+Save a target edit without posting a comment. Codex should report the
+change, even when the plan has the same tasks. Saved boundaries and
+architecture profiles also trigger notifications. Browser-only selection,
+zoom and unsaved edits stay local. While watching, Codex calls
+`wait_for_changes` repeatedly. If you install the hooks below, the next prompt
+in that session also reports saved changes. Restart existing editor
+and MCP processes after upgrading.
 
 1. Install the `archplan` command as described above, and clone this
    repository for the skill:
@@ -60,7 +71,7 @@ calling `wait_for_comments`.
    git clone https://github.com/vloothuis/archplan ~/.local/share/archplan
    ```
 
-2. Add the MCP server. `wait_for_comments` can block for up to 10 minutes,
+2. Add the MCP server. Both wait tools can block for up to 10 minutes,
    so raise the tool timeout from the default of 60 seconds:
 
    ```bash
@@ -80,7 +91,7 @@ calling `wait_for_comments`.
    mkdir -p ~/.agents/skills && ln -s ~/.local/share/archplan/skills/archplan ~/.agents/skills/archplan
    ```
 
-4. Add the hook to `~/.codex/hooks.json`. It is silent outside archplan
+4. Merge the following entries into `~/.codex/hooks.json`. It is silent outside archplan
    projects:
 
    ```json
@@ -195,7 +206,7 @@ In a message, `@[Label](anchor)` mentions a model item, for example
 | `archplan status` | editor URL, model size, plan size, threads waiting |
 | `archplan threads [--waiting agent]` | print threads |
 | `archplan mcp` | the MCP server, on stdio |
-| `archplan watch` | one line per human comment, plan change or decided suggestion |
+| `archplan watch` | one line per saved diagram change, human comment, plan change or decision |
 | `archplan hotspots [--since DAYS] [--json]` | components that change most, and pairs that change together without a dependency |
 | `archplan provenance [--limit N] [--json]` | which edges between components the code shows, which the traces show and which both show, and the components no trace reaches |
 | `archplan blast [--diff REF] [FILE ...] [--json]` | what traced entry points reach, the entry points a change touches, and the security tests to add |
