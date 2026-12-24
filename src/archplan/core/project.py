@@ -40,6 +40,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 DIR = ".archplan"
+TARGET_EDITOR = "editor"
 DEFAULT_PORT = 8765
 
 GITIGNORE = """\
@@ -244,6 +245,13 @@ def etag(p: Path) -> str | None:
     return f"{st.st_size:x}-{st.st_mtime_ns:x}"
 
 
+def editor_revision(state: dict) -> int:
+    """Last editor save, including projects predating editor_rev."""
+    if "editor_rev" in state:
+        return state["editor_rev"]
+    return state.get("target_rev", 0) if state.get("target_by") == TARGET_EDITOR else 0
+
+
 class Project:
     def __init__(self, root: Path):
         self.root = root.resolve()
@@ -364,10 +372,7 @@ class Project:
         rev = int(st.get("target_rev", 0)) + 1
         upd = {**state, "target_rev": rev, "target_by": by}
         # Keep the last editor save visible even across an intervening agent write.
-        if by == "editor":
-            upd["editor_rev"] = rev
-        elif "editor_rev" not in st and st.get("target_by") == "editor":
-            upd["editor_rev"] = st.get("target_rev", 0)
+        upd["editor_rev"] = rev if by == TARGET_EDITOR else editor_revision(st)
         cur = etag(self.model_path)
         from .safeio import read_file
         if base_etag and base_etag == cur and st.get("base_etag") != cur:

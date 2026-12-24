@@ -15,16 +15,15 @@ from __future__ import annotations
 
 import time
 
-from .project import Project, etag, read_json
+from .project import Project, editor_revision, etag, read_json
 from .store import Store, mentions
 from .handover import Handovers, HandoverMode, handover_mode
 from .suggestions import Suggestions
 
 
 def diagrams(p: Project) -> dict:
-    st = p.state()
     return {
-        "target": st.get("editor_rev", st.get("target_rev", 0) if st.get("target_by") == "editor" else 0),
+        "target": editor_revision(p.state()),
         "boundaries": etag(p.path("boundaries.json")),
         "architecture": etag(p.path("architecture.json")),
     }
