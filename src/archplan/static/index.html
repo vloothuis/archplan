@@ -663,7 +663,7 @@ function agentState(t) {
   if (!a.connected) return {off: true, label: 'no agent connected', line: 'No agent is connected.',
     hint: 'No agent is connected to this project. Start Claude Code in this repository and ask it to answer the archplan threads (or type /archplan).'};
   const seen = a.seen && Object.hasOwn(a.seen, t.id) ? a.seen[t.id] : 0, read = seen >= t.messages.length;
-  const busy = a.busy || (ACT.d?.at && Date.now() - Date.parse(ACT.d.at) < 120000 && ACT.d.tool !== 'wait_for_comments');
+  const busy = a.busy || (ACT.d?.at && Date.now() - Date.parse(ACT.d.at) < 120000 && !['wait_for_comments', 'wait_for_changes'].includes(ACT.d.tool));
   if (read) return busy ? {label: 'agent working', line: 'The agent is working on it…'}
     : {label: 'agent received it', line: 'The agent received it but is idle.', hint: 'The agent received your message but has not answered. If this stays, ask it in Claude Code to continue.'};
   if (a.listening) return {label: 'agent listening', line: 'The agent is picking it up…'};

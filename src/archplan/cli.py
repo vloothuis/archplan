@@ -326,7 +326,7 @@ def cmd_watch(a):
 
 def cmd_hook(a):
     """For SessionStart and UserPromptSubmit hooks. Prints (into the
-    agent's context) the threads waiting on the agent that it was not told
+    agent's context) saved diagram changes and waiting threads it was not told
     about yet in this session. Stop and SessionEnd only record that the turn
     or session ended, for the editor. Silent outside archplan projects."""
     from .presence import turn
@@ -356,6 +356,11 @@ def cmd_hook(a):
                 f"{opened}. Call the archplan use_project tool with dir=\"{root}\" before other archplan tools, "
                 f"and watch the editor with `archplan watch --dir {root}` (Monitor), since the plugin's monitor "
                 "watches the other folder.")
+    from .watch import diagrams, diagram_notice
+    current = diagrams(p)
+    notice = diagram_notice(seen.get("diagrams", current), current)
+    baseline = "diagrams" not in seen
+    seen["diagrams"] = current
     hs = Handovers(p.dir)
     act = hs.active_ids()
     new = []
@@ -369,13 +374,13 @@ def cmd_hook(a):
     ho_new = ho is not None and seen.get("handover") != ho
     if ho_new:
         seen["handover"] = ho
-    if ev.get("hook_event_name") == "SessionStart" or hint or new or ho_new:
+    if ev.get("hook_event_name") == "SessionStart" or baseline or notice or hint or new or ho_new:
         write_json(seen_path, seen)
     turn(p, sid, event, {t["id"]: len(t["messages"]) for t in new[:10]})
-    if not hint and not new and not ho_new:
+    if not hint and not notice and not new and not ho_new:
         return
     url = running(p)
-    lines = [hint] if hint else []
+    lines = [x for x in (hint, notice) if x]
     if ho_new:
         what = ("the batches are approved: work batch by batch" if h["status"] == "approved"
                 else "implement them in order" if handover_mode(h) is HandoverMode.ALL else "propose batches first")

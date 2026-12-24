@@ -5,7 +5,7 @@ Two kinds of local files in .archplan/agents/, never committed:
 
 - m-<pid>-<nonce>.json, one per archplan MCP server (one per Claude Code
   session). It holds a heartbeat, whether the agent waits in
-  wait_for_comments, and for each thread how many messages the agent was
+  wait_for_comments or wait_for_changes, and for each thread how many messages the agent was
   shown. The file exists while the server runs.
 - s-<session>.json, one per Claude Code session, written by the plugin's
   hooks: busy from a prompt until the turn stops.

@@ -132,6 +132,62 @@ class HookPresenceTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_watch_reports_editor_save_without_plan(self):
+        from archplan.watch import watch
+
+        def tick():
+            self.p.save_target({"components": []}, "editor")
+            yield None
+
+        events = []
+        with unittest.mock.patch("archplan.watch.time.sleep", side_effect=tick()):
+            with self.assertRaises(StopIteration):
+                watch(self.p, emit=events.append)
+        self.assertIn("changed target", events[0])
+
+    def test_editor_changes_between_checks(self):
+        from archplan.mcp import Agent
+        agent = Agent(self.p)
+        self.assertEqual(self.hook("SessionStart"), "")
+        self.p.save_target({"components": []}, "editor")
+        self.p.save_target({"components": []}, "agent")
+        self.assertIn("changed target", self.hook("UserPromptSubmit"))
+        self.assertEqual(agent.wait_for_changes(0), {"changed": ["target"], "editor_rev": 1})
+        self.p.save_target({"components": []}, "agent")
+        self.assertEqual(self.hook("UserPromptSubmit"), "")
+        self.assertEqual(agent.wait_for_changes(0)["changed"], [])
+        self.p.path("boundaries.json").write_text("{}")
+        self.assertEqual(agent.wait_for_changes(1)["changed"], ["boundaries"])
+        self.assertIn("boundaries", self.hook("UserPromptSubmit"))
+
+    def test_change_during_wait_is_delivered_once_per_connection(self):
+        from archplan.mcp import Agent
+        first, second = Agent(self.p), Agent(self.p)
+        profile = self.p.path("architecture.json")
+        with unittest.mock.patch("archplan.core.store.time.sleep", side_effect=lambda _: profile.write_text("{}")):
+            self.assertEqual(first.wait_for_changes(1)["changed"], ["architecture"])
+        self.assertEqual(first.wait_for_changes(0)["changed"], [])
+        self.assertEqual(second.wait_for_changes(0)["changed"], ["architecture"])
+        profile.unlink()
+        self.assertEqual(first.wait_for_changes(0)["changed"], ["architecture"])
+
+    def test_poll_groups_collaboration_changes(self):
+        from archplan.mcp import Agent
+        from archplan.suggestions import Suggestions
+        agent = Agent(self.p)
+        Store(self.p.dir).create("comp:x", "x", "look", "human")
+        Suggestions(self.p.dir).create([])
+        self.p.path("handovers.json").write_text('{"handovers": [], "version": 1}')
+        self.assertCountEqual(agent.wait_for_changes(0)["changed"], ["threads", "suggestions", "handover"])
+        self.assertEqual(agent.wait_for_changes(0)["changed"], [])
+
+    def test_existing_editor_revision_is_a_baseline(self):
+        from archplan.mcp import Agent
+        self.p.set_state(target_rev=3, target_by="editor")
+        agent = Agent(self.p)
+        self.p.save_target({"components": []}, "agent")
+        self.assertEqual(agent.wait_for_changes(0), {"changed": [], "editor_rev": 3})
+
     def hook(self, event):
         sys.stdin = io.StringIO(json.dumps({"session_id": "abc", "hook_event_name": event, "cwd": str(self.root)}))
         buf = io.StringIO()

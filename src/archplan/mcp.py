@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import __version__, architecture, hotspots, reload
 from .model import ANCHORS, EDIT_OPS, dumps, find_items, get_item, violations
-from .project import Project, ProjectError, counts, read_json, write_json
+from .project import Project, ProjectError, counts, etag, read_json, write_json
 from .handover import Handovers, HandoverMode, handover_mode, progress
 from .store import MENTION, Store, find, mentions, stamp, needs, wait, who_next
 from .suggestions import Suggestions, propose
@@ -161,6 +161,11 @@ TOOLS = [
      "description": "Re-export the as-is model from the code with the project's export command. Call it after you "
                     "change the code, so the editor shows what is left of the plan. Can take a minute.",
      "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "wait_for_changes",
+     "description": "Wait for saved diagram, thread, suggestion or handover changes since the previous check "
+                    "on this connection. Use timeout_seconds=0 to poll. Returns changed categories.",
+     "inputSchema": {"type": "object", "properties": {
+         "timeout_seconds": {"type": "integer", "default": 45, "minimum": 0, "maximum": 600}}}},
     {"name": "wait_for_comments",
      "description": "Block until the human adds or changes a thread, then return the threads waiting on you. "
                     "Use it to stay in the conversation while the human works in the editor.",
@@ -322,9 +327,10 @@ TOOLS = [
 
 INSTRUCTIONS = (
     "archplan connects you with a human architect who edits the target architecture of this repository in a "
-    "browser editor and comments on components, types, dependencies, calls and plan tasks. When status "
-    "shows a root other than your working directory (a git worktree, for example), call use_project with "
-    "your working directory first. Check "
+    "browser editor and comments on components, types, dependencies, calls and plan tasks. "
+    "When status shows a root other than your working directory (a git worktree, for example), call use_project "
+    "with your working directory first. Poll wait_for_changes(timeout_seconds=0) between steps and re-read "
+    "changed items. When asked to keep watching, repeat wait_for_changes even after empty timeouts. Check "
     "list_threads(waiting_on=agent) before and after work, and reply in the thread you acted on. Mark a reply "
     "needs_decision=true (with options) only when you cannot continue without the human's choice; everything else "
     "is feedback. After changing code, call refresh_model so the editor shows the remaining plan. Use edit_target "
@@ -339,6 +345,19 @@ class Agent:
         self.p = p
         self.store = Store(p.dir)
         self.handovers = Handovers(p.dir)
+        self._previous = self._versions()
+
+    def _versions(self):
+        from .watch import diagrams
+        # Poll metadata only. Threads can contain large diagram snapshots.
+        return {**diagrams(self.p), "threads": etag(self.store.path),
+                "suggestions": etag(Suggestions(self.p.dir).path), "handover": etag(self.handovers.path)}
+
+    def wait_for_changes(self, timeout_seconds=45):
+        current = wait(self._versions, self._previous, min(int(timeout_seconds), 600))
+        changed = [key for key in current if current[key] != self._previous[key]]
+        self._previous = current
+        return {"changed": changed, "editor_rev": current["target"]}
 
     def _scope(self, scope) -> set | None:
         """The component ids of a subproject, or None for the whole repository."""
@@ -684,6 +703,7 @@ ACTIVITY = {
     "edit_target": "Proposed {n} change(s)",
     "refresh_model": "Re-exporting the model",
     "annotate": "Writing {n} declaration change(s)",
+    "wait_for_changes": "Waiting for editor changes",
     "wait_for_comments": "Waiting for comments",
     "get_hotspots": "Analysing git history for hotspots",
     "get_blast_radius": "Reading what the entry points reach",
@@ -872,7 +892,7 @@ def _serve(agent, err, late, find, here: list) -> None:
                 args = {}
             if name not in AFTER:
                 record(p, agent.store, name, args)
-            if name == "wait_for_comments":
+            if name in ("wait_for_changes", "wait_for_comments"):
                 here[0].listening(True)
             try:
                 out = getattr(agent, name)(**args)
@@ -883,7 +903,7 @@ def _serve(agent, err, late, find, here: list) -> None:
             except (KeyError, TypeError, ValueError, ProjectError) as e:
                 result = {"content": [{"type": "text", "text": f"error: {e}"}], "isError": True}
             finally:
-                if name == "wait_for_comments":
+                if name in ("wait_for_changes", "wait_for_comments"):
                     here[0].listening(False)
             if note := notice():
                 result["content"].append({"type": "text", "text": note})

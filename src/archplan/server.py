@@ -18,7 +18,7 @@ from .architecture import Architecture, ArchitectureError
 from .findings import Findings
 from .code import Code, CodeError
 from .vocab import Vocab
-from .project import MAX_JSON, Project, ProjectError, UntrustedExport, etag, read_json, write_atomic, write_json
+from .project import MAX_JSON, TARGET_EDITOR, Project, ProjectError, UntrustedExport, etag, read_json, write_atomic, write_json
 from .handover import Handovers
 from .store import Conflict, NotFound, Store, wait
 from .core import targetops
@@ -475,7 +475,7 @@ def target_ops(p: Project, b: dict) -> dict:
             raise ValueError("intent must be a string")
         state["intent"] = b["intent"]
     base = b.get("base_etag")
-    done, rev = apply_to_target(p, ops, "editor", base if isinstance(base, str) else None,
+    done, rev = apply_to_target(p, ops, TARGET_EDITOR, base if isinstance(base, str) else None,
                                 apply=targetops.apply, **state)
     return {"ok": True, "target_rev": rev, "applied": done}
 
